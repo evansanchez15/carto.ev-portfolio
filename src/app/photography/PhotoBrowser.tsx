@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import styles from "./photography.module.css";
-import { bodyFont, displayFont } from "@/components/fonts";
+import { sidebarFont, sidebarNameFont } from "./sidebar-font";
 import { email } from "@/content/contact";
 import type { BrowserPhoto, Filter } from "@/content/photo-browser";
 
@@ -195,9 +195,11 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
         className={`relative inline-block py-[6px] md:py-[2px] ${linkText} ${
           active ? "text-[#424242]" : "text-[#666666] hover:text-[#424242]"
         }`}
-        style={bodyFont}
+        style={sidebarFont}
       >
-        {label}
+        {/* On the mobile tab row Noto's taller line box sets the capitals 1.67px lower than
+            Helvetica did; lift them back so the gap to the triangle under the tab is unchanged. */}
+        <span className="relative -top-[0.15em] md:top-0">{label}</span>
         {active && <ActiveMarker />}
       </a>
     );
@@ -207,12 +209,12 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
     <>
       <div ref={browser} className={styles.browser}>
         <aside className="sticky top-0 z-20 bg-[#F8F5EF] border-b border-[#E9E4DA] px-[10px] py-[6px] md:top-[60px] md:self-start md:bg-transparent md:border-0 md:py-0 md:px-[16px] md:text-center">
-          {/* Archivo Black caps, like the wordmark. At line-height 1 the capitals' tops sit ~0.13em
-              below the box (ascent 0.88 − cap height 0.704 − half-leading 0.045); the negative margin
-              lifts them level with the top of the first photo (set per size in px, measured, because
-              of pixel snapping). The left padding balances the tracking after the last letter, so the
-              centred lines are centred on their letters. 28px "SANCHEZ" is 159px wide, 21px is 120. */}
-          <p className="hidden md:block -mt-[1.75px] lg:-mt-[3.5px] pl-[0.05em] text-[#424242] text-[21px] lg:text-[28px] leading-none tracking-[0.05em] uppercase" style={displayFont}>
+          {/* Noto Sans JP Black caps. At line-height 1 the capitals' tops sit ~0.19em below the box
+              (ascent 1.16 − cap height 0.745 − half-leading 0.225); the negative margin lifts them
+              level with the top of the first photo (set per size in px, measured, because of pixel
+              snapping). The left padding balances the tracking after the last letter, so the centred
+              lines are centred on their letters. 32px "SANCHEZ" is 162px wide, 24px is 121. */}
+          <p className="hidden md:block -mt-[4.5px] lg:-mt-[6px] pl-[0.05em] text-[#424242] text-[24px] lg:text-[32px] leading-none tracking-[0.05em] uppercase" style={sidebarNameFont}>
             Evan
             <br />
             Sanchez
@@ -305,7 +307,7 @@ const socials = [
 function AboutAndSocials() {
   return (
     <>
-      <Link href="/contact" className={`${linkText} text-[#666666] hover:text-[#424242]`} style={bodyFont}>
+      <Link href="/contact" className={`${linkText} text-[#666666] hover:text-[#424242]`} style={sidebarFont}>
         About
       </Link>
       <ul className="mt-[14px] flex md:justify-center gap-[8px]">
