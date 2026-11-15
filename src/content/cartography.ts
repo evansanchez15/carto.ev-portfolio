@@ -11,6 +11,8 @@ export type MapImage = {
   height: number;
 };
 
+export type ModalImage = { src: string; width: number; height: number };
+
 export type CartographyProject = {
   slug: string;
   title: string;
@@ -18,13 +20,15 @@ export type CartographyProject = {
   tools: string;
   description?: string;
   image: MapImage;
-  /** Full-resolution image opened in the click-to-zoom modal. */
-  modalSrc?: string;
+  /** Full-resolution copy opened in the click-to-zoom modal: a pre-generated WebP (up to 3840px
+   *  wide) in optimized/cartography/modal/, served directly so Vercel never transforms it. */
+  modal?: ModalImage;
   /** Extra detail views shown below the project. */
   details?: MapImage[];
 };
 
 const dir = "/assets/images/optimized/cartography";
+const modalDir = `${dir}/modal`;
 
 export const cartographyProjects = [
   {
@@ -41,9 +45,9 @@ export const cartographyProjects = [
     tools: "QGIS, Adobe Illustrator, Excel",
     description:
       "This project visualizes the political geography of Utah and Salt Lake City during the 2024 U.S. presidential election. County and precinct-level maps highlight the stark urban–rural divide, showing Salt Lake City as a Democratic enclave in an otherwise Republican state.",
-    // A 1400px WebP in a raw <img> on the page; the modal opens the full lossless PNG.
+    // A 1400px WebP in a raw <img> on the page; the modal opens the 3840px WebP.
     image: { src: `${dir}/utah-election-2024-1400.webp`, alt: "2024 Presidential Election by County Utah", width: 1400, height: 1103 },
-    modalSrc: `${dir}/utah-election-2024.png`,
+    modal: { src: `${modalDir}/utah-election-2024.webp`, width: 3840, height: 3026 },
   },
   {
     slug: "great-salt-lake",
@@ -53,7 +57,7 @@ export const cartographyProjects = [
     description:
       "This map illustrates the dramatic decline of the Great Salt Lake, which in August 2025 reached its lowest recorded level. The map combines shaded relief with hydrological datasets to compare historical extents (1984, average, 2024) against the current shoreline. A timeline chart beneath the map contextualizes the lake's fall relative to historical averages, presenting both geographic and temporal dimensions of the crisis.",
     image: { src: `${dir}/GreatSaltLakeFinal.png`, alt: "Great Salt Lake Cartography", width: 717, height: 1043 },
-    modalSrc: `${dir}/GreatSaltLakeFinal.png`,
+    modal: { src: `${modalDir}/GreatSaltLakeFinal.webp`, width: 3840, height: 5585 },
   },
   {
     slug: "hurricane-milton",
@@ -63,7 +67,7 @@ export const cartographyProjects = [
     description:
       "Created dashboards that tracked disaster impacts in real time. This Hurricane Milton tracker integrated live weather data, employee location tracking, and business impact assessments to support emergency response coordination across multiple insurance companies in Florida during the 2024 hurricane season.",
     image: { src: `${dir}/HurricaneDash.png`, alt: "Hurricane Milton Tracker Dashboard", width: 600, height: 482 },
-    modalSrc: `${dir}/HurricaneDash.png`,
+    modal: { src: `${modalDir}/HurricaneDash.webp`, width: 1905, height: 937 },
   },
   {
     slug: "unified-health",
@@ -75,7 +79,7 @@ export const cartographyProjects = [
     image: { src: `${dir}/Unified5.png`, alt: "Unified Health Main Dashboard", width: 700, height: 467 },
     // Known inconsistency: the section shows Unified5 but the modal opens Unified1.
     // Kept as is until Evan confirms which one he wants.
-    modalSrc: `${dir}/Unified1.png`,
+    modal: { src: `${modalDir}/Unified1.webp`, width: 1000, height: 562 },
     details: [
       { src: `${dir}/Unified1.png`, alt: "Unified Map 1", width: 331, height: 209 },
       { src: `${dir}/Unified2.png`, alt: "Unified Map 2", width: 351, height: 245 },

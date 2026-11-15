@@ -27,6 +27,10 @@ const extras = [
   { src: "portfolio/cartography/utah-election-2024.png", out: "cartography/utah-election-2024-1400.webp", width: 1400 },
 ];
 
+// Full-resolution copies for the click-to-zoom modal on /cartography, served directly
+// (unoptimized), so Vercel never transforms them. Up to 3840px wide, never upscaled.
+const modalMaps = ["utah-election-2024.png", "GreatSaltLakeFinal.png", "HurricaneDash.png", "Unified1.png"];
+
 // 1200x630 Open Graph images (centre crop), referenced from route metadata.
 const ogImages = [
   { src: "portfolio/photography/photo24.jpg", out: "og/photo24.jpg" },
@@ -181,6 +185,15 @@ ${body.join("\n")}
 for (const extra of extras) {
   await write(path.join(images, extra.src), path.join(outRoot, extra.out), (img) =>
     img.resize({ width: extra.width, withoutEnlargement: true }).webp({ quality: 90 }),
+  );
+}
+
+for (const file of modalMaps) {
+  await write(
+    path.join(images, "portfolio/cartography", file),
+    path.join(outRoot, "cartography/modal", file.replace(/\.png$/i, ".webp")),
+    (img) => img.resize({ width: 3840, withoutEnlargement: true }).webp({ quality: 90, effort: 6 }),
+    { count: false },
   );
 }
 

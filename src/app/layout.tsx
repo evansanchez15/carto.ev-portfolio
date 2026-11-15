@@ -33,8 +33,8 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: '/assets/images/portfolio/cartography/Circle.png',
-    apple: '/assets/images/portfolio/cartography/Circle.png',
+    icon: '/assets/images/optimized/cartography/Circle.png',
+    apple: '/assets/images/optimized/cartography/Circle.png',
   },
 };
 

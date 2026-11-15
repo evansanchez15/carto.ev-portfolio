@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Footer from "@/components/Footer";
 import Wordmark from "@/components/Wordmark";
-import { getProject } from "@/content/cartography";
+import { getProject, type ModalImage } from "@/content/cartography";
 
 const gondola = getProject("gondola");
 const election = getProject("election");
@@ -14,10 +14,10 @@ const hurricane = getProject("hurricane-milton");
 const unified = getProject("unified-health");
 
 export default function CartographyPage() {
-  const [modalImage, setModalImage] = useState<string | null>(null);
+  const [modalImage, setModalImage] = useState<ModalImage | null>(null);
 
-  const openModal = (imageSrc: string) => {
-    setModalImage(imageSrc);
+  const openModal = (image: ModalImage) => {
+    setModalImage(image);
   };
 
   const closeModal = () => {
@@ -157,7 +157,7 @@ export default function CartographyPage() {
                 <div className="mx-[20px] sm:mx-[40px] lg:ml-[170px] lg:mr-[60px] flex-shrink-0 lg:w-[600px] xl:w-[700px] order-2 lg:order-1">
                   <div 
                     className="cursor-pointer hover:opacity-90 transition-opacity"
-                    onClick={() => openModal(election.modalSrc)}
+                    onClick={() => openModal(election.modal)}
                   >
                     <img
                       src={election.image.src}
@@ -197,7 +197,7 @@ export default function CartographyPage() {
                 <div className="mx-[20px] sm:mx-[40px] lg:ml-[170px] lg:mr-[60px] flex-shrink-0 lg:w-[600px] xl:w-[700px] order-2 lg:order-1">
                   <div 
                     className="cursor-pointer hover:opacity-90 transition-opacity"
-                    onClick={() => openModal(greatSaltLake.modalSrc)}
+                    onClick={() => openModal(greatSaltLake.modal)}
                   >
                     <Image
                       src={greatSaltLake.image.src}
@@ -234,7 +234,7 @@ export default function CartographyPage() {
             <div className="mx-[20px] sm:mx-[40px] lg:ml-[170px] lg:mr-[60px] flex-shrink-0 lg:w-[600px] xl:w-[700px] order-2 lg:order-1">
               <div 
                 className="cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={() => openModal(hurricane.modalSrc)}
+                onClick={() => openModal(hurricane.modal)}
               >
                 <Image
                   src={hurricane.image.src}
@@ -271,7 +271,7 @@ export default function CartographyPage() {
             <div className="mx-[20px] sm:mx-[40px] lg:ml-[75px] lg:mr-[60px] flex-shrink-0 lg:w-[600px] xl:w-[700px] order-2 lg:order-1">
               <div 
                 className="cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={() => openModal(unified.modalSrc)}
+                onClick={() => openModal(unified.modal)}
               >
                 <Image
                   src={unified.image.src}
@@ -316,11 +316,14 @@ export default function CartographyPage() {
         >
           <div className="min-h-screen flex items-start justify-center p-4">
             <div className="relative">
+              {/* Pre-generated full-resolution WebP, served as-is (unoptimized): no Vercel image
+                  transformation, and the 2560px cap in next.config doesn't apply. Displayed 1753px wide. */}
               <Image
-                src={modalImage}
+                src={modalImage.src}
                 alt="Full-screen view"
                 width={1753}
-                height={957}
+                height={Math.round((1753 * modalImage.height) / modalImage.width)}
+                unoptimized
                 className="max-w-none h-auto"
                 style={{ minWidth: '1753px' }}
               />
