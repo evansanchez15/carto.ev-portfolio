@@ -1,0 +1,14 @@
+# Keep the original images out of Vercel deployments. The site only serves the compressed copies
+# in public/assets/images/optimized/ (and og/), which scripts/optimize-images.mjs writes locally
+# from these originals; the originals stay in git. Without this, every deployment carried
+# ~570 MB of files nothing ever requests, and Hobby deployment storage passed its 10 GB limit.
+
+# Homepage hero originals (the tiles use optimized/hero/).
+/public/assets/images/hero
+
+# Photo, place-folder and map originals ...
+/public/assets/images/portfolio/*
+!/public/assets/images/portfolio/cartography
+/public/assets/images/portfolio/cartography/*
+# ... except the contour SVGs, which are served as-is (Contour3.svg is the /cartography hero).
+!/public/assets/images/portfolio/cartography/Contour*.svg
