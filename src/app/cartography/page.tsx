@@ -29,15 +29,18 @@ export default function CartographyPage() {
     // map images stays invisible (ΔE < 1). Warmer needs cream/transparent exports of those.
     <div className="min-h-screen bg-[#FEFDFC] relative overflow-x-hidden">
       {/* Hero Section Container */}
-      <div className="relative w-full h-[85vh] sm:h-[90vh] md:h-screen min-h-[500px] max-h-[1200px] overflow-hidden">
-        {/* Topographic Background */}
+      <div className="relative w-full h-[85vh] sm:h-[90vh] md:h-screen min-h-[640px] sm:min-h-[500px] max-h-[1200px] overflow-hidden">
+        {/* Topographic Background. The green circle and line are part of Contour3.svg. On narrow
+            screens the crop sits at 78% across, so the circle lands left of EVAN SANCHEZ with the
+            line running under the name (centred, it sat behind the name); the 640px minimum height
+            under 640px wide keeps the circle clear of the subtitle on short phones. */}
         <div className="absolute inset-0 opacity-80">
           <Image
             src="/assets/images/portfolio/cartography/Contour3.svg"
             alt="Topographic contour lines background"
             fill
             priority
-            className="object-cover object-top md:object-center"
+            className="object-cover object-[78%_top] md:object-center"
             style={{ zIndex: 0 }}
           />
         </div>
@@ -123,7 +126,7 @@ export default function CartographyPage() {
             </div>
           </div>
           
-          <div className="mx-[20px] sm:mx-[40px] md:mx-[75px] mb-[150px] sm:mb-[200px] md:mb-[250px]">
+          <div className="mx-[20px] sm:mx-[40px] md:mx-[75px] mb-[72px] sm:mb-[200px] md:mb-[250px]">
             <Image
               src={gondola.image.src}
               alt={gondola.image.alt}
@@ -136,7 +139,7 @@ export default function CartographyPage() {
         </div>
 
             {/* Election Map */}
-            <div className="relative w-full mb-[100px] sm:mb-[130px] md:mb-[170px] overflow-hidden">
+            <div className="relative w-full mb-[72px] sm:mb-[130px] md:mb-[170px] overflow-hidden">
               <div className="flex flex-col lg:flex-row gap-4 lg:gap-8">
                 {/* Text section - shows first on mobile, right side on desktop */}
                 <div className="flex-1 min-w-0 mx-[20px] sm:mx-[40px] lg:mx-[20px] lg:pt-[200px] lg:pr-[20px] xl:pr-[40px] order-1 lg:order-2">
@@ -176,7 +179,7 @@ export default function CartographyPage() {
             </div>
 
             {/* Great Salt Lake Map */}
-            <div className="relative w-full mb-[150px] sm:mb-[200px] md:mb-[250px] overflow-hidden">
+            <div className="relative w-full mb-[72px] sm:mb-[200px] md:mb-[250px] overflow-hidden">
               <div className="flex flex-col lg:flex-row gap-4 lg:gap-8">
                 {/* Text section - shows first on mobile, right side on desktop */}
                 <div className="flex-1 min-w-0 mx-[20px] sm:mx-[40px] lg:mx-[20px] lg:pt-[400px] lg:pr-[20px] xl:pr-[40px] order-1 lg:order-2">
@@ -213,7 +216,7 @@ export default function CartographyPage() {
         </div>
 
         {/* Hurricane Milton Tracker */}
-        <div className="relative w-full mb-[100px] sm:mb-[130px] md:mb-[170px] overflow-hidden">
+        <div className="relative w-full mb-[72px] sm:mb-[130px] md:mb-[170px] overflow-hidden">
           <div className="flex flex-col lg:flex-row gap-4 lg:gap-8">
             {/* Text section - shows first on mobile, right side on desktop */}
             <div className="flex-1 min-w-0 mx-[20px] sm:mx-[40px] lg:mx-[20px] lg:pt-[120px] lg:pr-[20px] xl:pr-[40px] order-1 lg:order-2">
