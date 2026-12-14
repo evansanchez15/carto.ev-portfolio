@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { balance } from "@/app/photography/balance";
 import styles from "@/app/photography/photography.module.css";
 import { sidebarFont, sidebarNameFont } from "@/app/photography/sidebar-font";
-import type { EditorPhoto, EditorState, Order } from "./server";
+import type { EditorPhoto, EditorState, FilterEntry, Order } from "./server";
 
 type Item = {
   ref: string;
@@ -22,7 +22,7 @@ type Item = {
   file: string;
   upload?: File;
 };
-type Doc = { items: Record<string, Item>; order: Order };
+type Doc = { items: Record<string, Item>; order: Order; filters: FilterEntry[][] };
 type Mode = "layout" | "compact";
 
 const ui = { fontFamily: "Helvetica, Arial, sans-serif" };
@@ -33,13 +33,27 @@ function fromState(state: EditorState): Doc {
   for (const p of state.photos as EditorPhoto[]) {
     items[p.id] = { ref: p.id, folder: p.folder, alt: p.alt, src: p.src, width: p.width, height: p.height, frame: p.frame, file: p.file };
   }
-  return { items, order: state.order };
+  return { items, order: state.order, filters: state.filters };
 }
 
 const same = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** The filter's URL value (?place=…); keep in step with slugOf in photo-browser.ts. */
+const urlName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** Why a filter name can't be used, or null if it can. */
+function nameProblem(name: string, folder: string, filters: FilterEntry[][]) {
+  const n = name.trim();
+  if (!n) return "A filter name can't be empty";
+  if (n.length > 30) return "Keep filter names to 30 characters or fewer";
+  if (!urlName(n)) return "Use at least one letter or number";
+  const twin = filters.flat().find((e) => e.folder !== folder && urlName(e.name) === urlName(n));
+  return twin ? `Too close to “${twin.name}”` : null;
+}
+
 /** What changed between the saved doc and the edited one, in words. */
 function describe(base: Doc, doc: Doc) {
+  const nameOf = new Map(doc.filters.flat().map((e) => [e.folder, e.name]));
   const added = Object.values(doc.items).filter((i) => i.upload);
   const removed = Object.keys(base.items).filter((r) => !doc.items[r]);
   const moved = Object.values(doc.items).filter((i) => base.items[i.ref] && base.items[i.ref].folder !== i.folder);
@@ -59,12 +73,16 @@ function describe(base: Doc, doc: Doc) {
   if (removed.length) parts.push(`${n(removed.length, "photo")} removed`);
   if (moved.length) parts.push(`${n(moved.length, "photo")} moved`);
   if (alts.length) parts.push(`${n(alts.length, "alt text")} edited`);
-  if (reordered.length) parts.push(`order changed in ${reordered.map((l) => (l === "all" ? "All" : l)).join(", ")}`);
+  if (reordered.length) parts.push(`order changed in ${reordered.map((l) => (l === "all" ? "All" : nameOf.get(l) ?? l)).join(", ")}`);
+  const baseNames = new Map(base.filters.flat().map((e) => [e.folder, e.name]));
+  const renamed = doc.filters.flat().filter((e) => baseNames.get(e.folder) !== e.name).length;
+  if (renamed) parts.push(`${n(renamed, "filter")} renamed`);
+  const layout = (f: FilterEntry[][]) => JSON.stringify(f.map((g) => g.map((e) => e.folder)));
+  if (layout(base.filters) !== layout(doc.filters)) parts.push("filters reordered");
   return parts;
 }
 
 export default function PhotoEditor() {
-  const [groups, setGroups] = useState<string[][]>([]);
   const [base, setBase] = useState<Doc | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [history, setHistory] = useState<Doc[]>([]);
@@ -73,6 +91,9 @@ export default function PhotoEditor() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [overTab, setOverTab] = useState<string | null>(null);
+  const [draggingFilter, setDraggingFilter] = useState<string | null>(null);
+  const [overFilter, setOverFilter] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ folder: string; name: string } | null>(null);
   const [filesOver, setFilesOver] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [newRefs, setNewRefs] = useState<string[] | null>(null);
@@ -88,7 +109,6 @@ export default function PhotoEditor() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     const state = data as EditorState;
-    setGroups(state.groups);
     const d = fromState(state);
     setBase(d);
     setDoc(d);
@@ -148,7 +168,9 @@ export default function PhotoEditor() {
   if (error && !doc) return <Fatal message={error} />;
   if (!doc || !base) return <p className="p-10 text-[#666]" style={ui}>Loading photos…</p>;
 
-  const folders = groups.flat();
+  const folders = doc.filters.flat().map((e) => e.folder);
+  const nameOf = new Map(doc.filters.flat().map((e) => [e.folder, e.name]));
+  const places = doc.filters.flat();
   const listOf = (d: Doc, t: string | null) => (t ? d.order.tabs[t] ?? [] : d.order.all);
   const list = listOf(doc, tab).filter((r) => doc.items[r]);
   const items = list.map((r) => doc.items[r]);
@@ -172,7 +194,7 @@ export default function PhotoEditor() {
       const rest = { ...d.items };
       delete rest[ref];
       const tabs = Object.fromEntries(Object.entries(d.order.tabs).map(([k, v]) => [k, v.filter((r) => r !== ref)]));
-      return { items: rest, order: { all: d.order.all.filter((r) => r !== ref), tabs } };
+      return { ...d, items: rest, order: { all: d.order.all.filter((r) => r !== ref), tabs } };
     });
     flash(item.upload ? "Removed the new photo" : "Removed from the site (on Save). ⌘Z to undo");
   };
@@ -184,7 +206,7 @@ export default function PhotoEditor() {
       const tabs = { ...d.order.tabs };
       tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== ref);
       tabs[folder] = [...(tabs[folder] ?? []), ref];
-      return { items: { ...d.items, [ref]: { ...item, folder } }, order: { ...d.order, tabs } };
+      return { ...d, items: { ...d.items, [ref]: { ...item, folder } }, order: { ...d.order, tabs } };
     });
 
   const setAlt = (ref: string, alt: string) =>
@@ -224,9 +246,40 @@ export default function PhotoEditor() {
       // Where it was dropped in the list on screen; at the end of the other list.
       const all = tab ? [...d.order.all, ...refs] : insert(d.order.all);
       const tabs = { ...d.order.tabs, [folder]: tab ? insert(d.order.tabs[folder] ?? []) : [...(d.order.tabs[folder] ?? []), ...refs] };
-      return { items, order: { all, tabs } };
+      return { ...d, items, order: { all, tabs } };
     });
     setNewRefs(refs);
+  };
+
+  /** Put filter `folder` where `target` is (another filter's folder), or at the end of group `group`. */
+  const moveFilter = (folder: string, target: { folder: string } | { group: number }) =>
+    update((d) => {
+      if ("folder" in target && target.folder === folder) return d;
+      const entry = d.filters.flat().find((e) => e.folder === folder);
+      if (!entry) return d;
+      const groups = d.filters.map((g) => g.filter((e) => e.folder !== folder));
+      if ("group" in target) groups[target.group] = [...groups[target.group], entry];
+      else {
+        const g = groups.findIndex((grp) => grp.some((e) => e.folder === target.folder));
+        const i = groups[g].findIndex((e) => e.folder === target.folder);
+        // Moving down within a group lands after the target, so it takes the target's spot.
+        const from = d.filters[g]?.findIndex((e) => e.folder === folder) ?? -1;
+        groups[g].splice(from >= 0 && from <= i ? i + 1 : i, 0, entry);
+      }
+      return { ...d, filters: groups };
+    });
+
+  const commitRename = () => {
+    if (!renaming) return;
+    const problem = nameProblem(renaming.name, renaming.folder, doc.filters);
+    if (problem) {
+      flash(problem);
+      return;
+    }
+    const name = renaming.name.trim();
+    setRenaming(null);
+    if (name === nameOf.get(renaming.folder)) return;
+    update((d) => ({ ...d, filters: d.filters.map((g) => g.map((e) => (e.folder === renaming.folder ? { ...e, name } : e))) }));
   };
 
   // ---------- Save and publish ----------
@@ -245,14 +298,13 @@ export default function PhotoEditor() {
         return { ref: i.ref, folder: i.folder, alt: i.alt, upload: uploads.length - 1 };
       });
       const form = new FormData();
-      form.set("plan", JSON.stringify({ photos, order: doc.order }));
+      form.set("plan", JSON.stringify({ photos, order: doc.order, filters: doc.filters }));
       for (const file of uploads) form.append("upload", file, file.name);
       const res = await fetch("/admin/api", { method: "POST", body: form, headers: API_HEADERS });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       for (const i of Object.values(doc.items)) if (i.upload) URL.revokeObjectURL(i.src);
       const fresh = fromState(data.state);
-      setGroups(data.state.groups);
       setBase(fresh);
       setDoc(fresh);
       setHistory([]);
@@ -347,21 +399,59 @@ export default function PhotoEditor() {
     },
   };
 
+  // A sidebar filter takes photos (moves them to that place) and other filters (reorders).
   const tabDrop = (folder: string) => ({
+    draggable: renaming?.folder !== folder,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.setData("text/x-filter", folder);
+      e.dataTransfer.effectAllowed = "move";
+      setDraggingFilter(folder);
+    },
+    onDragEnd: () => {
+      setDraggingFilter(null);
+      setOverFilter(null);
+    },
     onDragOver: (e: DragEvent) => {
+      if (draggingFilter) {
+        if (draggingFilter === folder) return;
+        e.preventDefault();
+        setOverFilter(folder);
+        return;
+      }
       if (!dragging || doc.items[dragging]?.folder === folder) return;
       e.preventDefault();
       setOverTab(folder);
     },
-    onDragLeave: () => setOverTab((t) => (t === folder ? null : t)),
+    onDragLeave: () => {
+      setOverTab((t) => (t === folder ? null : t));
+      setOverFilter((t) => (t === folder ? null : t));
+    },
     onDrop: (e: DragEvent) => {
       e.preventDefault();
-      if (dragging) {
+      if (draggingFilter) moveFilter(draggingFilter, { folder });
+      else if (dragging) {
         setPlace(dragging, folder);
-        flash(`Moved to ${folder}`);
+        flash(`Moved to ${nameOf.get(folder)}`);
       }
       setOverTab(null);
+      setOverFilter(null);
       setDragging(null);
+      setDraggingFilter(null);
+    },
+  });
+
+  const groupDrop = (group: number) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!draggingFilter) return;
+      e.preventDefault();
+      setOverFilter(`group:${group}`);
+    },
+    onDragLeave: () => setOverFilter((t) => (t === `group:${group}` ? null : t)),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      if (draggingFilter) moveFilter(draggingFilter, { group });
+      setOverFilter(null);
+      setDraggingFilter(null);
     },
   });
 
@@ -501,28 +591,73 @@ export default function PhotoEditor() {
             <button onClick={() => setTab(null)} className={`${linkText} py-[3px] ${tab === null ? "text-[#424242] underline underline-offset-4" : "text-[#555] hover:text-[#424242]"}`}>
               All <span className="text-[#999]">{doc.order.all.length}</span>
             </button>
-            {groups.map((group, g) => (
+            {doc.filters.map((group, g) => (
               <div key={g} className={`flex flex-col gap-[4px] ${g > 0 ? "mt-[12px]" : ""}`}>
-                {group.map((folder) => {
+                {group.map(({ folder, name }) => {
                   const count = (doc.order.tabs[folder] ?? []).filter((r) => doc.items[r]).length;
+                  if (renaming?.folder === folder) {
+                    const problem = nameProblem(renaming.name, folder, doc.filters);
+                    return (
+                      <div key={folder} className="flex flex-col items-center gap-1">
+                        <input
+                          autoFocus
+                          value={renaming.name}
+                          maxLength={40}
+                          onChange={(e) => setRenaming({ folder, name: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") commitRename();
+                            if (e.key === "Escape") setRenaming(null);
+                          }}
+                          onBlur={commitRename}
+                          className={`w-full rounded border bg-white px-1.5 py-1 text-center text-[13px] uppercase tracking-[0.1em] text-[#333] ${problem ? "border-[#B3261E]" : "border-[#9AA86A]"}`}
+                          style={sidebarFont}
+                        />
+                        <span className={`text-[10px] leading-tight ${problem ? "text-[#B3261E]" : "text-[#888]"}`} style={ui}>
+                          {problem ?? (renaming.name.trim().length > 12 ? "Long names wrap on tablets" : "Enter to rename, Esc to cancel")}
+                        </span>
+                      </div>
+                    );
+                  }
                   return (
-                    <button
-                      key={folder}
-                      onClick={() => setTab(folder)}
-                      {...tabDrop(folder)}
-                      className={`${linkText} rounded py-[3px] ${overTab === folder ? "bg-[#C3CE9D]/50" : ""} ${
-                        tab === folder ? "text-[#424242] underline underline-offset-4" : "text-[#555] hover:text-[#424242]"
-                      }`}
-                    >
-                      {folder} <span className="text-[#999]">{count}</span>
-                    </button>
+                    <div key={folder} className="group/filter relative">
+                      <button
+                        onClick={() => setTab(folder)}
+                        onDoubleClick={() => setRenaming({ folder, name })}
+                        title={name === folder ? "Drag to reorder · double-click to rename" : `Folder: ${folder} · drag to reorder · double-click to rename`}
+                        {...tabDrop(folder)}
+                        className={`${linkText} w-full cursor-grab rounded py-[3px] ${overTab === folder ? "bg-[#C3CE9D]/50" : ""} ${
+                          overFilter === folder ? "shadow-[inset_0_2px_0_#9AA86A]" : ""
+                        } ${draggingFilter === folder ? "opacity-30" : ""} ${
+                          tab === folder ? "text-[#424242] underline underline-offset-4" : "text-[#555] hover:text-[#424242]"
+                        }`}
+                      >
+                        {name} <span className="text-[#999]">{count}</span>
+                      </button>
+                      <button
+                        onClick={() => setRenaming({ folder, name })}
+                        aria-label={`Rename ${name}`}
+                        className="absolute right-0 top-1/2 -translate-y-1/2 rounded px-1 text-[12px] text-[#888] opacity-0 hover:text-[#333] group-hover/filter:opacity-100"
+                        style={ui}
+                      >
+                        ✎
+                      </button>
+                    </div>
                   );
                 })}
+                {draggingFilter && (
+                  <div
+                    {...groupDrop(g)}
+                    className={`rounded border border-dashed py-[6px] text-[10px] ${overFilter === `group:${g}` ? "border-[#9AA86A] bg-[#C3CE9D]/40 text-[#333]" : "border-[#CFC8BA] text-[#999]"}`}
+                    style={ui}
+                  >
+                    {g === 0 ? "End of places" : "End of the second group"}
+                  </div>
+                )}
               </div>
             ))}
           </nav>
           <p className="mt-[28px] text-[11px] leading-snug text-[#888]" style={ui}>
-            Drag a photo onto another to take its place. Drop it on a place above to move it there. Drag photos in from Finder to add them.
+            Drag a photo onto another to take its place. Drop it on a place above to move it there. Drag photos in from Finder to add them. Drag the filters to reorder them; double-click one (or ✎) to rename it.
           </p>
         </aside>
 
@@ -530,7 +665,7 @@ export default function PhotoEditor() {
           {!items.length && (
             <div className="flex h-[50vh] items-center justify-center border-2 border-dashed border-[#CFC8BA] text-center text-[14px] text-[#777]" style={ui}>
               <p>
-                No photos in {tab ?? "the site"} yet. Drag photos here from Finder to add them.
+                No photos in {tab ? nameOf.get(tab) : "the site"} yet. Drag photos here from Finder to add them.
                 {tab && (
                   <>
                     <br />A place with no photos is hidden on the site.
@@ -571,7 +706,7 @@ export default function PhotoEditor() {
           {filesOver && (
             <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-[#C3CE9D]/25">
               <p className="rounded bg-[#424242] px-5 py-3 text-[15px] font-bold text-white" style={ui}>
-                Drop on a photo to add before it, or anywhere to add at the end of {tab ?? "All"}
+                Drop on a photo to add before it, or anywhere to add at the end of {tab ? nameOf.get(tab) : "All"}
               </p>
             </div>
           )}
@@ -581,7 +716,7 @@ export default function PhotoEditor() {
       {editingItem && (
         <EditDialog
           item={editingItem}
-          folders={folders}
+          places={places}
           onClose={() => setEditing(null)}
           onSave={(alt, folder) => {
             if (alt !== editingItem.alt) setAlt(editingItem.ref, alt);
@@ -593,7 +728,7 @@ export default function PhotoEditor() {
                 const tabs = { ...d.order.tabs };
                 tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== item.ref);
                 tabs[folder] = [...(tabs[folder] ?? []), item.ref];
-                return { items: { ...d.items, [item.ref]: { ...item, folder } }, order: { ...d.order, tabs } };
+                return { ...d, items: { ...d.items, [item.ref]: { ...item, folder } }, order: { ...d.order, tabs } };
               });
             }
             setEditing(null);
@@ -604,7 +739,7 @@ export default function PhotoEditor() {
       {newRefs && (
         <NewPhotosDialog
           items={newRefs.flatMap((r) => doc.items[r] ?? [])}
-          folders={folders}
+          places={places}
           onClose={() => setNewRefs(null)}
           onChange={(ref, alt, folder) => {
             setDoc((d) => {
@@ -615,7 +750,7 @@ export default function PhotoEditor() {
                 const tabs = { ...next.order.tabs };
                 tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== ref);
                 tabs[folder] = [...(tabs[folder] ?? []), ref];
-                next = { items: { ...next.items, [ref]: { ...item, folder } }, order: { ...next.order, tabs } };
+                next = { ...next, items: { ...next.items, [ref]: { ...item, folder } }, order: { ...next.order, tabs } };
               }
               return next;
             });
@@ -694,14 +829,26 @@ function Modal({ children, onClose }: { children: ReactNode; onClose: () => void
 
 const ALT_HINT = "Describe what's in the photo, then end with the place, e.g. “…, Iceland”.";
 
-function placeWarning(alt: string, from: string, to: string) {
-  return from !== to && alt.trim().toLowerCase().endsWith(from.toLowerCase()) ? `The alt text still ends with “${from}”.` : null;
+function placeWarning(alt: string, from: string, to: string, places: FilterEntry[]) {
+  const shown = places.find((p) => p.folder === from)?.name ?? from;
+  const ends = [from, shown].some((n) => alt.trim().toLowerCase().endsWith(n.toLowerCase()));
+  return from !== to && ends ? `The alt text still ends with “${shown}”.` : null;
 }
 
-function EditDialog({ item, folders, onClose, onSave }: { item: Item; folders: string[]; onClose: () => void; onSave: (alt: string, folder: string) => void }) {
+const PlaceOptions = ({ places }: { places: FilterEntry[] }) => (
+  <>
+    {places.map((p) => (
+      <option key={p.folder} value={p.folder}>
+        {p.name}
+      </option>
+    ))}
+  </>
+);
+
+function EditDialog({ item, places, onClose, onSave }: { item: Item; places: FilterEntry[]; onClose: () => void; onSave: (alt: string, folder: string) => void }) {
   const [alt, setAlt] = useState(item.alt);
   const [folder, setFolder] = useState(item.folder);
-  const warning = placeWarning(alt, item.folder, folder);
+  const warning = placeWarning(alt, item.folder, folder, places);
   return (
     <Modal onClose={onClose}>
       <div className="flex gap-5">
@@ -710,9 +857,7 @@ function EditDialog({ item, folders, onClose, onSave }: { item: Item; folders: s
           <p className="truncate text-[12px] text-[#888]">{item.upload ? item.file : `${item.folder}/${item.file}${item.frame ? ` (${item.frame})` : ""}`}</p>
           <label className="mt-3 block text-[12px] font-bold tracking-[0.05em] text-[#333]">PLACE</label>
           <select value={folder} onChange={(e) => setFolder(e.target.value)} className="mt-1 w-full rounded border border-[#CCC] px-2 py-1.5">
-            {folders.map((f) => (
-              <option key={f}>{f}</option>
-            ))}
+            <PlaceOptions places={places} />
           </select>
           <label className="mt-4 block text-[12px] font-bold tracking-[0.05em] text-[#333]">ALT TEXT</label>
           <textarea value={alt} onChange={(e) => setAlt(e.target.value)} rows={5} autoFocus className="mt-1 w-full rounded border border-[#CCC] px-2 py-1.5 leading-snug" />
@@ -734,12 +879,12 @@ function EditDialog({ item, folders, onClose, onSave }: { item: Item; folders: s
 
 function NewPhotosDialog({
   items,
-  folders,
+  places,
   onClose,
   onChange,
 }: {
   items: Item[];
-  folders: string[];
+  places: FilterEntry[];
   onClose: () => void;
   onChange: (ref: string, alt: string, folder: string) => void;
 }) {
@@ -758,9 +903,7 @@ function NewPhotosDialog({
               <div className="flex items-center gap-2">
                 <p className="min-w-0 flex-1 truncate text-[12px] text-[#888]">{item.upload ? item.file : `${item.folder}/${item.file}`}</p>
                 <select value={item.folder} onChange={(e) => onChange(item.ref, item.alt, e.target.value)} className="rounded border border-[#CCC] px-2 py-1 text-[13px]">
-                  {folders.map((f) => (
-                    <option key={f}>{f}</option>
-                  ))}
+                  <PlaceOptions places={places} />
                 </select>
               </div>
               <textarea

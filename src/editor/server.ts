@@ -15,6 +15,7 @@ const FRAMES = path.join(PORTFOLIO, "photography");
 const CONTENT = path.join(ROOT, "src/content");
 const ALT_FILE = path.join(CONTENT, "photo-alt.json");
 const ORDER_FILE = path.join(CONTENT, "photo-order.json");
+const FILTERS_FILE = path.join(CONTENT, "photo-filters.json");
 const ALIASES_FILE = path.join(CONTENT, "photo-aliases.json");
 const PHOTOGRAPHY_TS = path.join(CONTENT, "photography.ts");
 /** Removed photos' originals go here (outside the repo), never to the trash. */
@@ -38,15 +39,18 @@ export type EditorPhoto = {
 
 export type Order = { all: string[]; tabs: Record<string, string[]> };
 
+/** A filter: its folder and the name shown for it. */
+export type FilterEntry = { folder: string; name: string };
+
 export type EditorState = {
-  /** Folder names as the site's filters group them (places, then the rest). */
-  groups: string[][];
+  /** The filters as the site groups them (places, then the rest), every folder exactly once. */
+  filters: FilterEntry[][];
   photos: EditorPhoto[];
   order: Order;
 };
 
 export type PlanPhoto = { ref: string; folder: string; alt: string; upload?: number };
-export type Plan = { photos: PlanPhoto[]; order: Order };
+export type Plan = { photos: PlanPhoto[]; order: Order; filters: FilterEntry[][] };
 
 export class EditorError extends Error {}
 
@@ -54,7 +58,7 @@ const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, "utf8"
 const writeJson = (file: string, data: unknown) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
 const isJpeg = (file: string) => /\.jpe?g$/i.test(file);
 
-// photography.ts: the original frames' alt text and the filter groups.
+// photography.ts: the original frames' alt text.
 const FRAME_ALT = /(file: "(photo\d+\.jpg)",\s*\n\s*alt: )("(?:[^"\\]|\\.)*")/g;
 
 function frameAlts() {
@@ -63,13 +67,18 @@ function frameAlts() {
   return alts;
 }
 
-function filterGroups(): string[][] {
-  const m = fs
-    .readFileSync(PHOTOGRAPHY_TS, "utf8")
-    .match(/export const filterGroups: FolderName\[\]\[\] = (\[[\s\S]*?\n\]);/);
-  if (!m) throw new EditorError("Couldn't find filterGroups in src/content/photography.ts");
-  return JSON.parse(m[1].replace(/,(\s*\])/g, "$1"));
+/** The filters as saved, with any folder that isn't listed added to the places, and gone ones dropped. */
+function readFilters(folders: string[]): FilterEntry[][] {
+  const saved = readJson<{ groups: FilterEntry[][] }>(FILTERS_FILE).groups;
+  const listed = new Set(saved.flat().map((e) => e.folder));
+  const extra = folders.filter((f) => !listed.has(f)).map((f) => ({ folder: f, name: f }));
+  const groups = saved.map((g, i) => (i === 0 ? [...g, ...extra] : g)).map((g) => g.filter((e) => folders.includes(e.folder)));
+  while (groups.length < 2) groups.push([]);
+  return groups;
 }
+
+/** The filter's URL value (?place=…); keep in step with slugOf in photo-browser.ts. */
+const urlName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function placeFolders() {
   return fs
@@ -124,14 +133,11 @@ export async function readState(): Promise<EditorState> {
   const fAlts = frameAlts();
   const folders = placeFolders();
 
-  const listed = filterGroups();
-  const known = new Set(listed.flat());
-  const groups = listed.map((g, i) => (i === 0 ? [...g, ...folders.filter((f) => !known.has(f))] : g)).map((g) =>
-    g.filter((f) => folders.includes(f)),
-  );
+  const filters = readFilters(folders);
+  const ordered = filters.flat().map((e) => e.folder);
 
   const photos: EditorPhoto[] = [];
-  for (const folder of groups.flat()) {
+  for (const folder of ordered) {
     for (const file of folderFiles(folder)) {
       const key = `${folder}/${file}`;
       const frame = aliases[key] ?? (frames.has(file) ? file : null);
@@ -152,13 +158,13 @@ export async function readState(): Promise<EditorState> {
   }
 
   const tabs: Record<string, string[]> = {};
-  for (const folder of groups.flat()) {
+  for (const folder of ordered) {
     tabs[folder] = arrange(
       photos.filter((p) => p.folder === folder),
       saved.tabs?.[folder],
     ).map((p) => p.id);
   }
-  return { groups, photos, order: { all: arrange(photos, saved.all).map((p) => p.id), tabs } };
+  return { filters, photos, order: { all: arrange(photos, saved.all).map((p) => p.id), tabs } };
 }
 
 // ---------- Preview images ----------
@@ -221,10 +227,24 @@ function run(cmd: string, args: string[], env: Record<string, string> = {}) {
 export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]): Promise<{ state: EditorState; log: string[] }> {
   const state = await readState();
   const current = new Map(state.photos.map((p) => [p.id, p]));
-  const folders = new Set(state.groups.flat());
+  const folders = new Set(state.filters.flat().map((e) => e.folder));
   const log: string[] = [];
 
   // Check everything before touching a file.
+  const entries = (plan.filters ?? []).flat();
+  if (entries.length !== folders.size || entries.some((e) => !folders.has(e.folder)) || new Set(entries.map((e) => e.folder)).size !== entries.length) {
+    throw new EditorError("The filter list doesn't match the place folders. Reload the editor and try again.");
+  }
+  const seenUrl = new Map<string, string>();
+  for (const e of entries) {
+    const name = e.name.trim();
+    if (!name) throw new EditorError("A filter name can't be empty");
+    if (name.length > 30) throw new EditorError(`"${name}" is too long for a filter name (30 characters at most)`);
+    const url = urlName(name);
+    if (!url) throw new EditorError(`"${name}" needs at least one letter or number`);
+    if (seenUrl.has(url)) throw new EditorError(`"${name}" and "${seenUrl.get(url)}" are too alike to tell apart in a link`);
+    seenUrl.set(url, name);
+  }
   const refs = new Set<string>();
   for (const p of plan.photos) {
     if (refs.has(p.ref)) throw new EditorError(`${p.ref} is in the plan twice`);
@@ -325,8 +345,22 @@ export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]
 
   const ids = (refs: string[]) => refs.flatMap((r) => finalId.get(r) ?? []);
   const tabs: Record<string, string[]> = {};
-  for (const folder of state.groups.flat()) tabs[folder] = ids(plan.order.tabs[folder] ?? []);
+  // Keep the file's existing key order (new folders at the end), so reordering the filters
+  // doesn't rewrite photo-order.json.
+  const savedKeys = Object.keys(readJson<Partial<Order>>(ORDER_FILE).tabs ?? {}).filter((f) => folders.has(f));
+  for (const folder of [...savedKeys, ...[...folders].filter((f) => !savedKeys.includes(f))]) {
+    tabs[folder] = ids(plan.order.tabs[folder] ?? []);
+  }
   writeJson(ORDER_FILE, { all: ids(plan.order.all), tabs });
+
+  const filters = plan.filters.map((g) => g.map((e) => ({ folder: e.folder, name: e.name.trim() })));
+  const before = readJson<{ groups: FilterEntry[][] }>(FILTERS_FILE).groups;
+  if (JSON.stringify(before) !== JSON.stringify(filters)) {
+    // Keep the file's one-filter-per-line layout.
+    const lines = filters.map((g) => `    [${g.length ? `\n${g.map((e) => `      ${JSON.stringify(e)}`).join(",\n")}\n    ` : ""}]`);
+    fs.writeFileSync(FILTERS_FILE, `{\n  "groups": [\n${lines.join(",\n")}\n  ]\n}\n`);
+    log.push("Filters renamed or reordered");
+  }
 
   // Compress new photos and regenerate places.generated.ts.
   await run(process.execPath, ["scripts/optimize-images.mjs"]);
@@ -363,7 +397,7 @@ function git(args: string[]) {
   );
 }
 
-const CONTENT_FILES = ["photo-order.json", "photo-alt.json", "photo-aliases.json", "photography.ts", "places.generated.ts"].map(
+const CONTENT_FILES = ["photo-order.json", "photo-filters.json", "photo-alt.json", "photo-aliases.json", "photography.ts", "places.generated.ts"].map(
   (f) => `src/content/${f}`,
 );
 
@@ -395,7 +429,7 @@ export async function publishStatus() {
   return { branch, changed: mine.length, other };
 }
 
-function commitMessage(nameStatus: string, orderChanged: boolean, altChanged: boolean) {
+function commitMessage(nameStatus: string, orderChanged: boolean, altChanged: boolean, filtersChanged: boolean) {
   const added = new Map<string, number>();
   const removed = new Map<string, number>();
   const moved = new Map<string, number>();
@@ -414,6 +448,7 @@ function commitMessage(nameStatus: string, orderChanged: boolean, altChanged: bo
     ...[...moved].map(([f, k]) => `move ${n(k)} to ${f}`),
   ];
   if (orderChanged) parts.push("reorder");
+  if (filtersChanged) parts.push("update the filters");
   if (altChanged && !added.size) parts.push("edit alt text");
   const summary = parts.join(", ") || "update";
   return `Photography: ${summary[0].toLowerCase()}${summary.slice(1)}\n\nMade with the local photo editor (/admin).`;
@@ -458,6 +493,7 @@ export async function publish(): Promise<{ sha: string; message: string }> {
     nameStatus,
     contentDiff.includes("photo-order.json"),
     contentDiff.includes("photo-alt.json") || contentDiff.includes("photography.ts"),
+    contentDiff.includes("photo-filters.json"),
   );
   await git(["commit", "-q", "-m", message]);
   await push();

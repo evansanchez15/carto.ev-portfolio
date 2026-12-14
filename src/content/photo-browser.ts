@@ -1,10 +1,11 @@
 // Builds the /photography grid and filters from the place folders (places.generated.ts), the words
-// in photography.ts and the order in photo-order.json. Runs on the server (at build time); the page
+// in photography.ts, the filters in photo-filters.json and the order in photo-order.json. Runs on the server (at build time); the page
 // passes the result to the client.
 import type { StaticImageData } from "next/image";
 import { photoImages } from "./photo-images";
-import { filterGroups, folderPhotoAlt, getPhoto } from "./photography";
-import { folders, type FolderName, type PlaceFolder } from "./places.generated";
+import { folderPhotoAlt, getPhoto } from "./photography";
+import { folders, type PlaceFolder } from "./places.generated";
+import photoFilters from "./photo-filters.json";
 import photoOrder from "./photo-order.json";
 
 export type BrowserPhoto = {
@@ -26,18 +27,30 @@ export type Filter = { name: string; slug: string; count: number };
 export type PhotoOrder = { all: string[]; tabs: Partial<Record<string, string[]>> };
 const order: PhotoOrder = photoOrder;
 
-function toBrowserPhoto(folder: PlaceFolder, photo: PlaceFolder["photos"][number]): BrowserPhoto {
+/**
+ * The filters, top to bottom: the places, then (after a small gap) the filters that aren't places.
+ * Each is a folder in public/assets/images/portfolio/ and the name shown for it, which can differ
+ * from the folder's (renaming a filter in the editor doesn't move any files). A folder that isn't
+ * listed is added to the end of the places under its own name; a folder with no photos is hidden.
+ */
+export type FilterEntry = { folder: string; name: string };
+const filterEntries: FilterEntry[][] = photoFilters.groups;
+
+/** The filter's URL value (?place=…), from its displayed name: "New Mexico" -> "new-mexico". */
+export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function toBrowserPhoto(filter: string, photo: PlaceFolder["photos"][number]): BrowserPhoto {
   if ("existing" in photo) {
     return {
       id: photo.existing,
       image: photoImages[photo.existing],
       alt: getPhoto(photo.existing).alt,
-      filter: folder.slug,
+      filter,
     };
   }
   const alt = folderPhotoAlt[photo.key];
   if (!alt?.trim()) throw new Error(`${photo.key} has no alt text in src/content/photo-alt.json`);
-  return { id: photo.key, image: photo.image, alt, filter: folder.slug };
+  return { id: photo.key, image: photo.image, alt, filter };
 }
 
 /** `photos` in the order of `ids`, then any that aren't listed, in their existing order. */
@@ -62,10 +75,16 @@ export function photoBrowserData(): {
   /** Each filter's own order (filter slug -> photo ids). */
   tabOrders: Record<string, string[]>;
 } {
-  const byName = new Map(folders.map((f) => [f.name, f]));
-  const listed = new Set(filterGroups.flat());
-  const unlisted = folders.map((f) => f.name).filter((name) => !listed.has(name));
-  const groups: FolderName[][] = filterGroups.map((group, i) => (i === 0 ? [...group, ...unlisted] : group));
+  const byName = new Map<string, PlaceFolder>(folders.map((f) => [f.name, f]));
+  const listed = new Set(filterEntries.flat().map((e) => e.folder));
+  const unlisted = folders.filter((f) => !listed.has(f.name)).map((f) => ({ folder: f.name, name: f.name }));
+  const groups = filterEntries
+    .map((group, i) => (i === 0 ? [...group, ...unlisted] : group))
+    .map((group) => group.filter((e) => byName.has(e.folder)));
+  const slugFor = new Map(groups.flat().map((e) => [e.folder, slugOf(e.name)]));
+  const slugs = [...slugFor.values()];
+  const clash = slugs.find((slug, i) => !slug || slugs.indexOf(slug) !== i);
+  if (clash !== undefined) throw new Error(`Two filters in photo-filters.json have the same (or an empty) URL name: "${clash}"`);
 
   // Alt text for a photo that's gone would otherwise sit there unnoticed.
   const keys = new Set(folders.flatMap((f) => f.photos.map((p) => p.key)));
@@ -73,24 +92,23 @@ export function photoBrowserData(): {
   if (stale.length) throw new Error(`photo-alt.json has alt text for photos that aren't in a folder: ${stale.join(", ")}`);
 
   // Every folder photo, folders in filter order, each in folder order.
-  const inFilterOrder = groups.flat().flatMap((name) => {
-    const folder = byName.get(name);
-    return folder ? folder.photos.map((photo) => toBrowserPhoto(folder, photo)) : [];
-  });
+  const inFilterOrder = groups.flat().flatMap(({ folder }) =>
+    byName.get(folder)!.photos.map((photo) => toBrowserPhoto(slugFor.get(folder)!, photo)),
+  );
 
   const tabOrders: Record<string, string[]> = {};
-  for (const folder of folders) {
-    const own = inFilterOrder.filter((p) => p.filter === folder.slug);
-    tabOrders[folder.slug] = arrange(own, order.tabs[folder.name]).map((p) => p.id);
+  for (const { folder } of groups.flat()) {
+    const slug = slugFor.get(folder)!;
+    const own = inFilterOrder.filter((p) => p.filter === slug);
+    tabOrders[slug] = arrange(own, order.tabs[folder]).map((p) => p.id);
   }
 
   // A filter with no photos (an empty folder) is hidden.
   const filters = groups
     .map((group) =>
       group
-        .map((name) => byName.get(name))
-        .filter((f): f is PlaceFolder => !!f && f.photos.length > 0)
-        .map((f) => ({ name: f.name, slug: f.slug, count: f.photos.length })),
+        .filter((e) => byName.get(e.folder)!.photos.length > 0)
+        .map((e) => ({ name: e.name, slug: slugFor.get(e.folder)!, count: byName.get(e.folder)!.photos.length })),
     )
     .filter((group) => group.length > 0);
 

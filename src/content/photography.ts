@@ -7,7 +7,7 @@
 // public/assets/images/portfolio/ (see places.generated.ts); this file holds the words and order.
 
 import type { PhotoFile } from "./photo-images";
-import type { FolderName, NewPhotoKey } from "./places.generated";
+import type { NewPhotoKey } from "./places.generated";
 import photoAlt from "./photo-alt.json";
 
 export type Photo = {
@@ -181,13 +181,8 @@ export function getPhoto(file: PhotoFile): Photo {
 export const folderPhotoAlt: Record<NewPhotoKey, string> & Record<string, string> =
   photoAlt satisfies Record<NewPhotoKey, string>;
 
-// The /photography filters, top to bottom: the places, then (after a small gap) the filters that
-// aren't places. A folder with no photos is hidden until it has some. A folder that isn't listed
-// here is added to the end of the places.
-export const filterGroups: FolderName[][] = [
-  ["Utah", "Iceland", "New Mexico", "Hawaii"],
-  ["Pottery"],
-];
+// The /photography filters (their order, grouping and displayed names) are in photo-filters.json,
+// set in the local photo editor at /admin; see photo-browser.ts.
 
 // The order of the photos, for All and for each filter, is in photo-order.json (set by dragging
 // in the local photo editor at /admin; see photo-browser.ts).
