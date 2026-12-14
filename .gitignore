@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-publish/
 /out/
 
 # production

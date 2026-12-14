@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
-const nextConfig: NextConfig = {
+const baseConfig: NextConfig = {
+  // The photo editor's Publish button checks the site with a production build into .next-publish,
+  // so it doesn't disturb the running dev server's .next.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {
     // Only the widths our pages actually request (measured across 375–2560px at 1–3x), capped at
     // 2560. Every distinct width is a separate transformation and cache entry on Vercel. The
@@ -15,4 +19,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// The local photo editor (/admin, files named page.dev.tsx / route.dev.ts) only exists under
+// `npm run dev`. Production builds don't know these extensions, so the editor and its file-writing
+// API are never built or deployed.
+export default function nextConfig(phase: string): NextConfig {
+  if (phase !== PHASE_DEVELOPMENT_SERVER) return baseConfig;
+  return { ...baseConfig, pageExtensions: ["dev.tsx", "dev.ts", "tsx", "ts", "jsx", "js"] };
+}
