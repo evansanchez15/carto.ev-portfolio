@@ -1,0 +1,6 @@
+{
+  "//": "Used only by the photo editor's Publish build (NEXT_TSCONFIG in next.config.ts): its own .next-publish.nosync types (.nosync keeps iCloud out of it) and never the dev server's .next, which iCloud can litter with \"* 2.ts\" duplicates.",
+  "extends": "./tsconfig.json",
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next-publish.nosync/types/**/*.ts"],
+  "exclude": ["node_modules", ".next", ".next-publish.nosync/**/* 2.ts", ".next-publish.nosync/**/* 3.ts"]
+}

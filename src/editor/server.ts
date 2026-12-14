@@ -442,7 +442,14 @@ export async function publish(): Promise<{ sha: string; message: string }> {
   }
 
   // The same check Vercel will run, in a separate folder so the dev server keeps running.
-  await run(path.join(ROOT, "node_modules/.bin/next"), ["build", "--turbopack"], { NEXT_DIST_DIR: ".next-publish", NODE_ENV: "production" });
+  // A fresh folder each time, named .nosync so iCloud (the Desktop syncs) never makes "file 2" copies
+  // in it; tsconfig.publish.json keeps the dev server's .next out of the type-check.
+  fs.rmSync(path.join(ROOT, ".next-publish.nosync"), { recursive: true, force: true });
+  await run(path.join(ROOT, "node_modules/.bin/next"), ["build", "--turbopack"], {
+    NEXT_DIST_DIR: ".next-publish.nosync",
+    NEXT_TSCONFIG: "tsconfig.publish.json",
+    NODE_ENV: "production",
+  });
 
   await git(["add", "-A", "--", ...editorPaths()]);
   const nameStatus = await git(["diff", "--cached", "--name-status", "-M", "--", "public/assets/images/portfolio"]);

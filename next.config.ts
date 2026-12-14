@@ -3,8 +3,10 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 const baseConfig: NextConfig = {
   // The photo editor's Publish button checks the site with a production build into .next-publish,
-  // so it doesn't disturb the running dev server's .next.
+  // (.next-publish.nosync), so it doesn't disturb the running dev server's .next.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // ...and type-checks with tsconfig.publish.json, which leaves out the dev server's .next/types.
+  typescript: { tsconfigPath: process.env.NEXT_TSCONFIG || "tsconfig.json" },
   images: {
     // Only the widths our pages actually request (measured across 375–2560px at 1–3x), capped at
     // 2560. Every distinct width is a separate transformation and cache entry on Vercel. The
