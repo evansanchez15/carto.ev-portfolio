@@ -110,11 +110,11 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#F8F5EF]">
       <Header />
 
       {/* Main Content */}
-      <div className="max-w-4xl ml-3 sm:ml-4 md:ml-6 px-3 sm:px-4 md:px-6 py-8 sm:py-12 md:py-16">
+      <div className="max-w-6xl mx-auto px-6 sm:px-8 md:px-12 py-8 sm:py-12 md:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-12 items-start">
           {/* Left Column - Photo & Bio */}
           <div>
@@ -170,7 +170,7 @@ export default function ContactPage() {
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333]"
+                  className="w-full px-4 py-3 bg-white border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333]"
                   style={{ fontFamily: 'Helvetica, Arial, sans-serif' }}
                   required
                   disabled={isSubmitting}
@@ -188,7 +188,7 @@ export default function ContactPage() {
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full px-4 py-3 border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333]"
+                  className="w-full px-4 py-3 bg-white border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333]"
                   style={{ fontFamily: 'Helvetica, Arial, sans-serif' }}
                   required
                   disabled={isSubmitting}
@@ -206,7 +206,7 @@ export default function ContactPage() {
                   value={formData.message}
                   onChange={handleChange}
                   rows={5}
-                  className="w-full px-4 py-3 border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333] resize-vertical placeholder:text-[#999999]"
+                  className="w-full px-4 py-3 bg-white border border-[#CCCCCC] rounded-lg focus:border-[#666666] focus:outline-none text-[16px] text-[#333333] resize-vertical placeholder:text-[#999999]"
                   style={{ fontFamily: 'Helvetica, Arial, sans-serif' }}
                   placeholder="Tell me about your project..."
                   required
@@ -250,7 +250,7 @@ export default function ContactPage() {
             </form>
 
             {/* Direct Contact Info */}
-            <div className="mt-8 pt-8 border-t border-[#EEEEEE]">
+            <div className="mt-8 pt-8 border-t border-[#E9E4DA]">
               <p className="text-[#666666] text-[16px] mb-2" style={{ fontFamily: 'Helvetica, Arial, sans-serif' }}>
                 <strong>Email:</strong> <a href="mailto:evanmsanchez15@gmail.com" className="text-[#424242] hover:text-[#333333] transition-colors">evanmsanchez15@gmail.com</a>
               </p>
@@ -264,7 +264,7 @@ export default function ContactPage() {
 
       {/* Success Popup Modal */}
       {showSuccessPopup && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
           <div className="bg-white rounded-lg p-8 max-w-md w-full shadow-2xl animate-fade-in">
             <div className="text-center">
               {/* Success Icon */}
