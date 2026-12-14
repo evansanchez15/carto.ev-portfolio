@@ -109,7 +109,16 @@ function balance(photos: BrowserPhoto[]) {
 // Small uppercase with wide tracking, like the hero's PHOTOGRAPHY label. In the (centred) sidebar
 // the negative right margin cancels the tracking after the last letter, so the letters themselves
 // are centred.
-const linkText = "uppercase text-[11px] lg:text-[12px] tracking-[0.15em] md:-mr-[0.15em] transition-colors";
+const linkText = "uppercase text-[12px] lg:text-[13px] tracking-[0.15em] md:-mr-[0.15em] transition-colors";
+
+// Inactive links: dark enough to read at this size on the cream page.
+const linkIdle = "text-[#555555] hover:text-[#424242]";
+
+// Invisible ::after that grows a link's hit area without moving anything: a 45px-tall target in
+// the mobile tab row (it fills the row's padding, inside the scrolling list so it isn't clipped)
+// and half the 20px gap on each side; just the gaps between links in the sidebar.
+const filterHitArea =
+  "after:absolute after:-inset-y-[8px] after:-inset-x-[10px] md:after:-inset-y-[2px] md:after:-inset-x-[8px]";
 
 /** The /cartography accent triangle (8×6, #C3CE9D), filled so it reads at this size. Under the active
  *  tab on mobile; in the sidebar, just left of the centred link text, pointing at it (absolutely
@@ -192,8 +201,8 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
         href={slug ? `/photography?place=${slug}` : "/photography"}
         onClick={onFilterClick(slug)}
         aria-current={active ? "true" : undefined}
-        className={`relative inline-block py-[6px] md:py-[2px] ${linkText} ${
-          active ? "text-[#424242]" : "text-[#666666] hover:text-[#424242]"
+        className={`relative inline-block py-[6px] md:py-[2px] ${linkText} ${filterHitArea} ${
+          active ? "text-[#424242]" : linkIdle
         }`}
         style={sidebarFont}
       >
@@ -208,7 +217,7 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
   return (
     <>
       <div ref={browser} className={styles.browser}>
-        <aside className="sticky top-0 z-20 bg-[#F8F5EF] border-b border-[#E9E4DA] px-[10px] py-[6px] md:top-[60px] md:self-start md:bg-transparent md:border-0 md:py-0 md:px-[16px] md:text-center">
+        <aside className="sticky top-0 z-20 bg-[#F8F5EF] border-b border-[#E9E4DA] px-[10px] md:top-[60px] md:self-start md:bg-transparent md:border-0 md:py-0 md:px-[16px] md:text-center">
           {/* Noto Sans JP Black caps. At line-height 1 the capitals' tops sit ~0.19em below the box
               (ascent 1.16 − cap height 0.745 − half-leading 0.225); the negative margin lifts them
               level with the top of the first photo (set per size in px, measured, because of pixel
@@ -221,7 +230,7 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
           </p>
 
           <nav aria-label="Filter photographs" className="md:mt-[24px]">
-            <ul className={`${styles.tabs} flex md:flex-col gap-x-[20px] md:gap-y-[4px] overflow-x-auto md:overflow-visible whitespace-nowrap`}>
+            <ul className={`${styles.tabs} py-[8px] md:py-0 flex md:flex-col gap-x-[20px] md:gap-y-[4px] overflow-x-auto md:overflow-visible whitespace-nowrap`}>
               <li>{filterLink("All", null)}</li>
               {filterGroups.map((group, g) =>
                 group.map((filter, i) => (
@@ -270,7 +279,7 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
   );
 }
 
-const iconClass = "w-[11px] h-[11px]";
+const iconClass = "w-[13px] h-[13px] md:w-[11px] md:h-[11px]";
 
 const socials = [
   {
@@ -307,17 +316,22 @@ const socials = [
 function AboutAndSocials() {
   return (
     <>
-      <Link href="/contact" className={`${linkText} text-[#666666] hover:text-[#424242]`} style={sidebarFont}>
+      <Link
+        href="/contact"
+        className={`relative inline-block ${linkText} ${linkIdle} after:absolute after:-inset-y-[10px] after:-inset-x-[10px] md:after:-inset-y-[4px]`}
+        style={sidebarFont}
+      >
         About
       </Link>
-      <ul className="mt-[14px] flex md:justify-center gap-[8px]">
+      {/* Bigger circles on phones (28px, 44px apart, each with a 44px target); 22px in the sidebar. */}
+      <ul className="mt-[14px] flex md:justify-center gap-[16px] md:gap-[8px]">
         {socials.map((social) => (
           <li key={social.label}>
             <a
               href={social.href}
               aria-label={social.label}
               {...(social.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-[#424242] text-white hover:bg-[#333333] transition-colors"
+              className="relative flex items-center justify-center w-[28px] h-[28px] md:w-[22px] md:h-[22px] after:absolute after:-inset-[8px] md:after:-inset-[4px] rounded-full bg-[#424242] text-white hover:bg-[#333333] transition-colors"
             >
               {social.icon}
             </a>
