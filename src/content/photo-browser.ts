@@ -1,9 +1,11 @@
-// Builds the /photography grid and filters from the place folders (places.generated.ts) and the
-// words and order in photography.ts. Runs on the server; the page passes the result to the client.
+// Builds the /photography grid and filters from the place folders (places.generated.ts), the words
+// in photography.ts and the order in photo-order.json. Runs on the server (at build time); the page
+// passes the result to the client.
 import type { StaticImageData } from "next/image";
-import { photoImages, type PhotoFile } from "./photo-images";
-import { allPhotosLead, filterGroups, folderPhotoAlt, getPhoto, newPhotoRotation } from "./photography";
+import { photoImages } from "./photo-images";
+import { filterGroups, folderPhotoAlt, getPhoto } from "./photography";
 import { folders, type FolderName, type PlaceFolder } from "./places.generated";
+import photoOrder from "./photo-order.json";
 
 export type BrowserPhoto = {
   /** photoN.jpg for the original frames, "Folder/file.jpg" for the rest. */
@@ -16,6 +18,14 @@ export type BrowserPhoto = {
 
 export type Filter = { name: string; slug: string; count: number };
 
+/**
+ * The saved order: All, and each filter on its own (keyed by folder name), as photo ids. Written
+ * by the photo editor. A photo that isn't listed (e.g. dropped into a folder by hand) goes at the
+ * end, in folder order; a listed id that no longer exists is skipped.
+ */
+export type PhotoOrder = { all: string[]; tabs: Partial<Record<string, string[]>> };
+const order: PhotoOrder = photoOrder;
+
 function toBrowserPhoto(folder: PlaceFolder, photo: PlaceFolder["photos"][number]): BrowserPhoto {
   if ("existing" in photo) {
     return {
@@ -25,47 +35,54 @@ function toBrowserPhoto(folder: PlaceFolder, photo: PlaceFolder["photos"][number
       filter: folder.slug,
     };
   }
-  return { id: photo.key, image: photo.image, alt: folderPhotoAlt[photo.key], filter: folder.slug };
+  const alt = folderPhotoAlt[photo.key];
+  if (!alt?.trim()) throw new Error(`${photo.key} has no alt text in src/content/photo-alt.json`);
+  return { id: photo.key, image: photo.image, alt, filter: folder.slug };
 }
 
-export function photoBrowserData(): { photos: BrowserPhoto[]; filterGroups: Filter[][] } {
+/** `photos` in the order of `ids`, then any that aren't listed, in their existing order. */
+export function arrange<T extends { id: string }>(photos: T[], ids: readonly string[] = []): T[] {
+  const byId = new Map(photos.map((p) => [p.id, p]));
+  const out: T[] = [];
+  const used = new Set<string>();
+  for (const id of ids) {
+    const photo = byId.get(id);
+    if (photo && !used.has(id)) {
+      out.push(photo);
+      used.add(id);
+    }
+  }
+  for (const photo of photos) if (!used.has(photo.id)) out.push(photo);
+  return out;
+}
+
+export function photoBrowserData(): {
+  photos: BrowserPhoto[];
+  filterGroups: Filter[][];
+  /** Each filter's own order (filter slug -> photo ids). */
+  tabOrders: Record<string, string[]>;
+} {
   const byName = new Map(folders.map((f) => [f.name, f]));
   const listed = new Set(filterGroups.flat());
   const unlisted = folders.map((f) => f.name).filter((name) => !listed.has(name));
   const groups: FolderName[][] = filterGroups.map((group, i) => (i === 0 ? [...group, ...unlisted] : group));
 
-  // Every folder photo, per folder, in folder order.
-  const perFolder = new Map<FolderName, BrowserPhoto[]>(
-    folders.map((f) => [f.name, f.photos.map((photo) => toBrowserPhoto(f, photo))]),
-  );
-  const existingIn = new Map<PhotoFile, BrowserPhoto>();
-  for (const list of perFolder.values()) {
-    for (const photo of list) if (!photo.id.includes("/")) existingIn.set(photo.id as PhotoFile, photo);
-  }
+  // Alt text for a photo that's gone would otherwise sit there unnoticed.
+  const keys = new Set(folders.flatMap((f) => f.photos.map((p) => p.key)));
+  const stale = Object.keys(folderPhotoAlt).filter((key) => !keys.has(key));
+  if (stale.length) throw new Error(`photo-alt.json has alt text for photos that aren't in a folder: ${stale.join(", ")}`);
 
-  // 1. The lead photos. Each must be in a folder, or it couldn't be filtered.
-  const placed = new Set<string>();
-  const ordered: BrowserPhoto[] = allPhotosLead.map((file) => {
-    const photo = existingIn.get(file);
-    if (!photo) throw new Error(`${file} is in allPhotosLead but not in any place folder`);
-    placed.add(photo.id);
-    return photo;
+  // Every folder photo, folders in filter order, each in folder order.
+  const inFilterOrder = groups.flat().flatMap((name) => {
+    const folder = byName.get(name);
+    return folder ? folder.photos.map((photo) => toBrowserPhoto(folder, photo)) : [];
   });
-  const remaining = (name: FolderName) => (perFolder.get(name) ?? []).filter((p) => !placed.has(p.id));
 
-  // 2. The other place photos, one from each place in turn.
-  const places = groups[0] ?? [];
-  const rotation = [...newPhotoRotation, ...places.filter((name) => !newPhotoRotation.includes(name))];
-  const queues = rotation.map(remaining);
-  while (queues.some((q) => q.length)) {
-    for (const queue of queues) {
-      const photo = queue.shift();
-      if (photo) ordered.push(photo);
-    }
+  const tabOrders: Record<string, string[]> = {};
+  for (const folder of folders) {
+    const own = inFilterOrder.filter((p) => p.filter === folder.slug);
+    tabOrders[folder.slug] = arrange(own, order.tabs[folder.name]).map((p) => p.id);
   }
-
-  // 3. The filters that aren't places, in order.
-  for (const name of groups.slice(1).flat()) ordered.push(...remaining(name));
 
   // A filter with no photos (an empty folder) is hidden.
   const filters = groups
@@ -77,5 +94,5 @@ export function photoBrowserData(): { photos: BrowserPhoto[]; filterGroups: Filt
     )
     .filter((group) => group.length > 0);
 
-  return { photos: ordered, filterGroups: filters };
+  return { photos: arrange(inFilterOrder, order.all), filterGroups: filters, tabOrders };
 }

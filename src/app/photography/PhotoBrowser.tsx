@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import styles from "./photography.module.css";
+import { balance } from "./balance";
 import { sidebarFont, sidebarNameFont } from "./sidebar-font";
 import { email } from "@/content/contact";
 import type { BrowserPhoto, Filter } from "@/content/photo-browser";
@@ -13,6 +14,8 @@ type Props = {
   photos: BrowserPhoto[];
   /** The visible filters: the places, then the filters that aren't places. */
   filterGroups: Filter[][];
+  /** Each filter's own order (filter slug -> photo ids). */
+  tabOrders: Record<string, string[]>;
 };
 
 // Matches the column widths in photography.module.css: full width under 768px; beside a 160px
@@ -58,54 +61,6 @@ function rainIn(items: HTMLElement[]) {
   });
 }
 
-// The 16px between frames, as a fraction of a ~600px column, for the column balancing.
-const FRAME_GAP = 16 / 600;
-
-// How many of the last photos are placed by trying every split, rather than one at a time.
-const TAIL = 10;
-// Cost of putting a tail photo in a different column from the one-at-a-time choice (~30px), so
-// the most even split also stays close to reading order.
-const MOVE_COST = 0.05;
-
-/**
- * Split photos into two columns of near-equal height, using each photo's shape (no measuring,
- * so the server and the browser agree). Each photo goes to whichever column is shorter so far;
- * that can still leave one tall frame of difference, so the last few try every split and keep
- * the most even.
- */
-function balance(photos: BrowserPhoto[]) {
-  const heights = photos.map((p) => p.image.height / p.image.width + FRAME_GAP);
-  const column: number[] = [];
-  const sums = [0, 0];
-  heights.forEach((h, i) => {
-    column[i] = sums[1] < sums[0] ? 1 : 0;
-    sums[column[i]] += h;
-  });
-
-  const start = Math.max(0, photos.length - TAIL);
-  const before = [0, 0];
-  for (let i = 0; i < start; i++) before[column[i]] += heights[i];
-  let best = { cost: Infinity, split: [] as number[] };
-  for (let mask = 0; mask < 1 << (photos.length - start); mask++) {
-    const split: number[] = [];
-    const s = [...before];
-    let moved = 0;
-    for (let i = start; i < photos.length; i++) {
-      const c = (mask >> (i - start)) & 1;
-      split.push(c);
-      s[c] += heights[i];
-      if (c !== column[i]) moved++;
-    }
-    const cost = Math.abs(s[0] - s[1]) + moved * MOVE_COST;
-    if (cost < best.cost) best = { cost, split };
-  }
-  best.split.forEach((c, j) => (column[start + j] = c));
-
-  const columns: { photo: BrowserPhoto; order: number }[][] = [[], []];
-  photos.forEach((photo, order) => columns[column[order]].push({ photo, order }));
-  return columns;
-}
-
 // Small uppercase with wide tracking, like the hero's PHOTOGRAPHY label. In the (centred) sidebar
 // the negative right margin cancels the tracking after the last letter, so the letters themselves
 // are centred.
@@ -136,7 +91,7 @@ function ActiveMarker() {
   );
 }
 
-export default function PhotoBrowser({ photos, filterGroups }: Props) {
+export default function PhotoBrowser({ photos, filterGroups, tabOrders }: Props) {
   const filters = useMemo(() => filterGroups.flat(), [filterGroups]);
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -153,10 +108,11 @@ export default function PhotoBrowser({ photos, filterGroups }: Props) {
     }
   }, [filters]);
 
-  const columns = useMemo(
-    () => balance(selected ? photos.filter((p) => p.filter === selected) : photos),
-    [photos, selected],
-  );
+  const columns = useMemo(() => {
+    if (!selected) return balance(photos);
+    const byId = new Map(photos.map((p) => [p.id, p]));
+    return balance((tabOrders[selected] ?? []).flatMap((id) => byId.get(id) ?? []));
+  }, [photos, selected, tabOrders]);
 
   // After a filter change has rendered (so every photo is already in its final place) and
   // before it's painted: bring the grid's top back into view if it had scrolled away, then
