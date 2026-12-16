@@ -6,9 +6,10 @@
 // remove photos, move them to another place and write their alt text. Save writes it all to the
 // project; Publish checks the build, commits and pushes to main.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { balance } from "@/app/photography/balance";
 import styles from "@/app/photography/photography.module.css";
 import { sidebarFont, sidebarNameFont } from "@/app/photography/sidebar-font";
+import EditorGrid from "./EditorGrid";
+import { placeAt, type Mode } from "./grid-layout";
 import type { EditorPhoto, EditorState, FilterEntry, Order } from "./server";
 
 type Item = {
@@ -23,7 +24,6 @@ type Item = {
   upload?: File;
 };
 type Doc = { items: Record<string, Item>; order: Order; filters: FilterEntry[][] };
-type Mode = "layout" | "compact";
 
 const ui = { fontFamily: "Helvetica, Arial, sans-serif" };
 const API_HEADERS = { "x-photo-editor": "1" };
@@ -92,13 +92,11 @@ export default function PhotoEditor() {
   const [chosenTab, setTab] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("layout");
   const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
   const [overTab, setOverTab] = useState<string | null>(null);
   const [draggingFilter, setDraggingFilter] = useState<string | null>(null);
   const [overFilter, setOverFilter] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ folder: string; name: string } | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
-  const [filesOver, setFilesOver] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [newRefs, setNewRefs] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -184,16 +182,12 @@ export default function PhotoEditor() {
 
   // ---------- Edits ----------
 
-  const move = (ref: string, target: string) =>
-    update((d) => {
-      const ids = [...listOf(d, tab)];
-      const from = ids.indexOf(ref);
-      const to = ids.indexOf(target);
-      if (from < 0 || to < 0 || from === to) return d;
-      ids.splice(from, 1);
-      ids.splice(to, 0, ref);
-      return tab ? { ...d, order: { ...d.order, tabs: { ...d.order.tabs, [tab]: ids } } } : { ...d, order: { ...d.order, all: ids } };
-    });
+  /** Put a photo at position `index` in the list on screen. */
+  const move = (ref: string, index: number) => {
+    if (list.indexOf(ref) === index) return;
+    const ids = placeAt(items, doc.items[ref], index).map((i) => i.ref);
+    update((d) => (tab ? { ...d, order: { ...d.order, tabs: { ...d.order.tabs, [tab]: ids } } } : { ...d, order: { ...d.order, all: ids } }));
+  };
 
   const remove = (ref: string) => {
     const item = doc.items[ref];
@@ -383,67 +377,10 @@ export default function PhotoEditor() {
 
   // ---------- Drag and drop ----------
 
-  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
-
-  const tileDrag = (ref: string) => ({
-    draggable: true,
-    onDragStart: (e: DragEvent) => {
-      e.dataTransfer.setData("text/x-photo", ref);
-      e.dataTransfer.effectAllowed = "move";
-      setDragging(ref);
-    },
-    onDragEnd: () => {
-      setDragging(null);
-      setOver(null);
-      setOverTab(null);
-    },
-    onDragOver: (e: DragEvent) => {
-      if (!dragging && !hasFiles(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOver(ref);
-    },
-    onDragLeave: () => setOver((o) => (o === ref ? null : o)),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setOver(null);
-      setFilesOver(false);
-      if (dragging) move(dragging, ref);
-      else if (e.dataTransfer.files.length) void addFiles(Array.from(e.dataTransfer.files), ref);
-      setDragging(null);
-    },
-  });
-
-  const gridDrop = {
-    onDragOver: (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      setFilesOver(true);
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setFilesOver(false);
-    },
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      setFilesOver(false);
-      if (e.dataTransfer.files.length) void addFiles(Array.from(e.dataTransfer.files), null);
-    },
-  };
-
   // A sidebar filter takes photos (moves them to that place) and other filters (reorders).
-  const tabDrop = (folder: string) => ({
-    draggable: renaming?.folder !== folder,
-    onDragStart: (e: DragEvent) => {
-      e.dataTransfer.setData("text/x-filter", folder);
-      e.dataTransfer.effectAllowed = "move";
-      setDraggingFilter(folder);
-    },
-    onDragEnd: () => {
-      setDraggingFilter(null);
-      setOverFilter(null);
-    },
-    onDragOver: (e: DragEvent) => {
+  // (dragenter as well as dragover, or Chrome loses a drop made just after crossing the edge.)
+  const tabDrop = (folder: string) => {
+    const accept = (e: DragEvent) => {
       if (draggingFilter) {
         if (draggingFilter === folder) return;
         e.preventDefault();
@@ -453,39 +390,57 @@ export default function PhotoEditor() {
       if (!dragging || doc.items[dragging]?.folder === folder) return;
       e.preventDefault();
       setOverTab(folder);
-    },
-    onDragLeave: () => {
-      setOverTab((t) => (t === folder ? null : t));
-      setOverFilter((t) => (t === folder ? null : t));
-    },
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      if (draggingFilter) moveFilter(draggingFilter, { folder });
-      else if (dragging) {
-        setPlace(dragging, folder);
-        flash(`Moved to ${nameOf.get(folder)}`);
-      }
-      setOverTab(null);
-      setOverFilter(null);
-      setDragging(null);
-      setDraggingFilter(null);
-    },
-  });
+    };
+    return {
+      draggable: renaming?.folder !== folder,
+      onDragStart: (e: DragEvent) => {
+        e.dataTransfer.setData("text/x-filter", folder);
+        e.dataTransfer.effectAllowed = "move";
+        setDraggingFilter(folder);
+      },
+      onDragEnd: () => {
+        setDraggingFilter(null);
+        setOverFilter(null);
+      },
+      onDragEnter: accept,
+      onDragOver: accept,
+      onDragLeave: () => {
+        setOverTab((t) => (t === folder ? null : t));
+        setOverFilter((t) => (t === folder ? null : t));
+      },
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        if (draggingFilter) moveFilter(draggingFilter, { folder });
+        else if (dragging) {
+          setPlace(dragging, folder);
+          flash(`Moved to ${nameOf.get(folder)}`);
+        }
+        setOverTab(null);
+        setOverFilter(null);
+        setDragging(null);
+        setDraggingFilter(null);
+      },
+    };
+  };
 
-  const groupDrop = (group: number) => ({
-    onDragOver: (e: DragEvent) => {
+  const groupDrop = (group: number) => {
+    const accept = (e: DragEvent) => {
       if (!draggingFilter) return;
       e.preventDefault();
       setOverFilter(`group:${group}`);
-    },
-    onDragLeave: () => setOverFilter((t) => (t === `group:${group}` ? null : t)),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      if (draggingFilter) moveFilter(draggingFilter, { group });
-      setOverFilter(null);
-      setDraggingFilter(null);
-    },
-  });
+    };
+    return {
+      onDragEnter: accept,
+      onDragOver: accept,
+      onDragLeave: () => setOverFilter((t) => (t === `group:${group}` ? null : t)),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        if (draggingFilter) moveFilter(draggingFilter, { group });
+        setOverFilter(null);
+        setDraggingFilter(null);
+      },
+    };
+  };
 
   // ---------- Rendering ----------
 
@@ -497,13 +452,8 @@ export default function PhotoEditor() {
         ? `Unsaved: ${changes.join(" · ")}`
         : "All changes saved";
 
-  const tile = (item: Item, n: number, children: ReactNode) => (
-    <div
-      key={item.ref}
-      {...tileDrag(item.ref)}
-      className={`group relative cursor-grab active:cursor-grabbing ${dragging === item.ref ? "opacity-30" : ""}`}
-    >
-      {children}
+  const overlay = (item: Item, n: number) => (
+    <>
       <span className="absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] text-white" style={ui}>
         {n}
       </span>
@@ -538,18 +488,9 @@ export default function PhotoEditor() {
           ✕
         </button>
       </div>
-      {over === item.ref && dragging !== item.ref && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center border-4 border-[#9AA86A] bg-[#C3CE9D]/30">
-          <span className="rounded bg-[#424242] px-3 py-1.5 text-[12px] font-bold text-white" style={ui}>
-            {dragging ? `Move to #${n}` : `Add here (#${n})`}
-          </span>
-        </div>
-      )}
-    </div>
+    </>
   );
 
-  const columns = balance(items.map((item) => ({ item, image: { width: item.width, height: item.height } })));
-  const numberOf = new Map(list.map((r, i) => [r, i + 1]));
   const linkText = "uppercase text-[12px] lg:text-[13px] tracking-[0.15em]";
   const addProblem = adding?.trim() ? nameProblem(adding, "", doc.filters) : null;
   const editingItem = editing ? doc.items[editing] : null;
@@ -721,12 +662,25 @@ export default function PhotoEditor() {
             )}
           </nav>
           <p className="mt-[28px] text-[11px] leading-snug text-[#888]" style={ui}>
-            Drag a photo onto another to take its place. Drop it on a place above to move it there. Drag photos in from Finder to add them. Drag the filters to reorder them; double-click one (or ✎) to rename it. A filter shows on the site once it has a photo.
+            Drag a photo and the others move aside to show where it will go. Drop it on a place above to move it there. Compact view makes long moves easier. Drag photos in from Finder to add them. Drag the filters to reorder them; double-click one (or ✎) to rename it. A filter shows on the site once it has a photo.
           </p>
         </aside>
 
-        <div className={`${styles.photographyGridContainer} relative min-h-[60vh]`} {...gridDrop}>
-          {!items.length && (
+        {/* Keyed, so switching filter or view starts fresh instead of sliding photos across. */}
+        <EditorGrid
+          key={`${tab ?? "all"}:${mode}`}
+          items={items}
+          mode={mode}
+          dragging={dragging}
+          onDragging={(ref) => {
+            setDragging(ref);
+            if (!ref) setOverTab(null);
+          }}
+          onMove={move}
+          onFiles={(files, index) => void addFiles(files, list[index] ?? null)}
+          disabled={!!(busy || editingItem || newRefs || publishing || error)}
+          overlay={overlay}
+          empty={
             <div className="flex h-[50vh] items-center justify-center border-2 border-dashed border-[#CFC8BA] text-center text-[14px] text-[#777]" style={ui}>
               <p>
                 No photos in {tab ? nameOf.get(tab) : "the site"} yet. Drag photos here from Finder to add them.
@@ -737,44 +691,8 @@ export default function PhotoEditor() {
                 )}
               </p>
             </div>
-          )}
-
-          {mode === "layout" ? (
-            <div className={styles.photographyGrid}>
-              {columns.map((column, c) => (
-                <div key={c} className={styles.column}>
-                  {column.map(({ photo: { item } }) => (
-                    <div key={item.ref} className={styles.photoItem} style={{ order: numberOf.get(item.ref) }}>
-                      {tile(
-                        item,
-                        numberOf.get(item.ref) ?? 0,
-                        <img src={item.src} alt={item.alt} width={item.width} height={item.height} loading="lazy" draggable={false} className="block h-auto w-full" />,
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-[8px]">
-              {items.map((item, i) =>
-                tile(
-                  item,
-                  i + 1,
-                  <img src={item.src} alt={item.alt} loading="lazy" draggable={false} className="block aspect-square w-full object-cover" />,
-                ),
-              )}
-            </div>
-          )}
-
-          {filesOver && (
-            <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-[#C3CE9D]/25">
-              <p className="rounded bg-[#424242] px-5 py-3 text-[15px] font-bold text-white" style={ui}>
-                Drop on a photo to add before it, or anywhere to add at the end of {tab ? nameOf.get(tab) : "All"}
-              </p>
-            </div>
-          )}
-        </div>
+          }
+        />
       </div>
 
       {editingItem && (

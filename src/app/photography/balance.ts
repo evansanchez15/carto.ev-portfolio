@@ -14,7 +14,7 @@ const MOVE_COST = 0.05;
  * Split photos into two columns of near-equal height, using each photo's shape (no measuring,
  * so the server and the browser agree). Each photo goes to whichever column is shorter so far;
  * that can still leave one tall frame of difference, so the last few try every split and keep
- * the most even.
+ * the most even. The first two always head the left and right columns, however few photos there are.
  */
 export function balance<T extends { image: { width: number; height: number } }>(photos: T[]) {
   const heights = photos.map((p) => p.image.height / p.image.width + FRAME_GAP);
@@ -25,7 +25,7 @@ export function balance<T extends { image: { width: number; height: number } }>(
     sums[column[i]] += h;
   });
 
-  const start = Math.max(0, photos.length - TAIL);
+  const start = Math.min(photos.length, Math.max(2, photos.length - TAIL));
   const before = [0, 0];
   for (let i = 0; i < start; i++) before[column[i]] += heights[i];
   let best = { cost: Infinity, split: [] as number[] };
