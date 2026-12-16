@@ -71,7 +71,7 @@ export default function PhotographyPage() {
       </div>
 
       {/* Filter sidebar and photo grid */}
-      <PhotoBrowser photos={browser.photos} filterGroups={browser.filterGroups} tabOrders={browser.tabOrders} />
+      <PhotoBrowser photos={browser.photos} filterGroups={browser.filterGroups} tabOrders={browser.tabOrders} columns={browser.columns} />
 
       <Footer />
     </div>

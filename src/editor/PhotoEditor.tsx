@@ -6,10 +6,11 @@
 // remove photos, move them to another place and write their alt text. Save writes it all to the
 // project; Publish checks the build, commits and pushes to main.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { evenColumns, fitColumns } from "@/app/photography/balance";
 import styles from "@/app/photography/photography.module.css";
 import { sidebarFont, sidebarNameFont } from "@/app/photography/sidebar-font";
 import EditorGrid from "./EditorGrid";
-import { placeAt, type Mode } from "./grid-layout";
+import type { Mode } from "./grid-layout";
 import type { EditorPhoto, EditorState, FilterEntry, Order } from "./server";
 
 type Item = {
@@ -37,6 +38,40 @@ function fromState(state: EditorState): Doc {
 }
 
 const same = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// ---------- The lists: All (null) and each filter, as photo refs and the column of each one ----------
+
+type List = { ids: string[]; columns: string };
+
+const listOf = (d: Doc, t: string | null): List =>
+  t ? { ids: d.order.tabs[t] ?? [], columns: d.order.columns.tabs[t] ?? "" } : { ids: d.order.all, columns: d.order.columns.all };
+
+const withList = (d: Doc, t: string | null, { ids, columns }: List): Doc => ({
+  ...d,
+  order: t
+    ? { ...d.order, tabs: { ...d.order.tabs, [t]: ids }, columns: { ...d.order.columns, tabs: { ...d.order.columns.tabs, [t]: columns } } }
+    : { ...d.order, all: ids, columns: { ...d.order.columns, all: columns } },
+});
+
+/** The list without a photo: the ones below it in its column move up, and the other column stays. */
+const without = ({ ids, columns }: List, ref: string): List => ({
+  ids: ids.filter((r) => r !== ref),
+  columns: [...columns].filter((_, i) => ids[i] !== ref).join(""),
+});
+
+/** The list with photos added at the end, each in the shorter column. */
+const withAtEnd = (d: Doc, { ids, columns }: List, refs: string[]): List => {
+  const all = [...ids, ...refs];
+  return { ids: all, columns: fitColumns(all.map((r) => d.items[r]), columns) };
+};
+
+/** The photo moved to another filter, at the end of it. */
+function inFolder(d: Doc, ref: string, folder: string): Doc {
+  const item = d.items[ref];
+  if (!item || item.folder === folder) return d;
+  const next = withList({ ...d, items: { ...d.items, [ref]: { ...item, folder } } }, item.folder, without(listOf(d, item.folder), ref));
+  return withList(next, folder, withAtEnd(next, listOf(next, folder), [ref]));
+}
 
 /** The filter's URL value (?place=…); keep in step with slugOf in photo-browser.ts. */
 const urlName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -66,7 +101,9 @@ function describe(base: Doc, doc: Doc) {
     const keep = (ids: string[] = []) => ids.filter((r) => base.items[r] && doc.items[r]?.folder === base.items[r].folder);
     const a = l === "all" ? base.order.all : base.order.tabs[l];
     const b = l === "all" ? doc.order.all : doc.order.tabs[l];
-    return !same(keep(a), keep(b));
+    // The same photos in the same order can still be in different columns.
+    const tab = l === "all" ? null : l;
+    return !same(keep(a), keep(b)) || (same(a, b) && listOf(base, tab).columns !== listOf(doc, tab).columns);
   });
   const parts: string[] = [];
   const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
@@ -176,39 +213,31 @@ export default function PhotoEditor() {
   const places = doc.filters.flat();
   // All, if the chosen filter was a new one that's been undone or discarded.
   const tab = chosenTab && nameOf.has(chosenTab) ? chosenTab : null;
-  const listOf = (d: Doc, t: string | null) => (t ? d.order.tabs[t] ?? [] : d.order.all);
-  const list = listOf(doc, tab).filter((r) => doc.items[r]);
+  const { ids: list, columns } = listOf(doc, tab);
   const items = list.map((r) => doc.items[r]);
+  const even = evenColumns(items);
 
   // ---------- Edits ----------
 
-  /** Put a photo at position `index` in the list on screen. */
-  const move = (ref: string, index: number) => {
-    if (list.indexOf(ref) === index) return;
-    const ids = placeAt(items, doc.items[ref], index).map((i) => i.ref);
-    update((d) => (tab ? { ...d, order: { ...d.order, tabs: { ...d.order.tabs, [tab]: ids } } } : { ...d, order: { ...d.order, all: ids } }));
-  };
+  /** Two photos trade places. The columns belong to the positions, so nothing else moves. */
+  const swap = (a: string, b: string) =>
+    update((d) => {
+      const { ids, columns } = listOf(d, tab);
+      return withList(d, tab, { ids: ids.map((r) => (r === a ? b : r === b ? a : r)), columns });
+    });
 
   const remove = (ref: string) => {
     const item = doc.items[ref];
     update((d) => {
       const rest = { ...d.items };
       delete rest[ref];
-      const tabs = Object.fromEntries(Object.entries(d.order.tabs).map(([k, v]) => [k, v.filter((r) => r !== ref)]));
-      return { ...d, items: rest, order: { all: d.order.all.filter((r) => r !== ref), tabs } };
+      const next = [null, item.folder].reduce<Doc>((n, t) => withList(n, t, without(listOf(n, t), ref)), d);
+      return { ...next, items: rest };
     });
     flash(item.upload ? "Removed the new photo" : "Removed from the site (on Save). ⌘Z to undo");
   };
 
-  const setPlace = (ref: string, folder: string) =>
-    update((d) => {
-      const item = d.items[ref];
-      if (!item || item.folder === folder) return d;
-      const tabs = { ...d.order.tabs };
-      tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== ref);
-      tabs[folder] = [...(tabs[folder] ?? []), ref];
-      return { ...d, items: { ...d.items, [ref]: { ...item, folder } }, order: { ...d.order, tabs } };
-    });
+  const setPlace = (ref: string, folder: string) => update((d) => inFolder(d, ref, folder));
 
   const setAlt = (ref: string, alt: string) =>
     update((d) => (d.items[ref] ? { ...d, items: { ...d.items, [ref]: { ...d.items[ref], alt } } } : d));
@@ -240,14 +269,20 @@ export default function PhotoEditor() {
     update((d) => {
       const items = { ...d.items };
       for (const a of added) items[a.ref] = a;
-      const insert = (ids: string[]) => {
-        const at = before ? ids.indexOf(before) : -1;
-        return at < 0 ? [...ids, ...refs] : [...ids.slice(0, at), ...refs, ...ids.slice(at)];
-      };
-      // Where it was dropped in the list on screen; at the end of the other list.
-      const all = tab ? [...d.order.all, ...refs] : insert(d.order.all);
-      const tabs = { ...d.order.tabs, [folder]: tab ? insert(d.order.tabs[folder] ?? []) : [...(d.order.tabs[folder] ?? []), ...refs] };
-      return { ...d, items, order: { all, tabs } };
+      const next: Doc = { ...d, items };
+      const here = listOf(d, tab);
+      const at = before ? here.ids.indexOf(before) : -1;
+      if (at < 0) return [null, folder].reduce<Doc>((n, t) => withList(n, t, withAtEnd(n, listOf(n, t), refs)), next);
+      // Dropped on a photo: in above it, in its column (several files take turns between columns).
+      // At the end of the other list.
+      const other = tab ? null : folder;
+      const first = here.columns[at] === "R" ? 1 : 0;
+      const sides = refs.map((_, i) => "LR"[(first + i) % 2]).join("");
+      const placed = withList(next, tab, {
+        ids: [...here.ids.slice(0, at), ...refs, ...here.ids.slice(at)],
+        columns: here.columns.slice(0, at) + sides + here.columns.slice(at),
+      });
+      return withList(placed, other, withAtEnd(placed, listOf(placed, other), refs));
     });
     setNewRefs(refs);
   };
@@ -301,7 +336,7 @@ export default function PhotoEditor() {
     update((d) => ({
       ...d,
       filters: d.filters.map((g, i) => (i === 0 ? [...g, { folder, name, isNew: true }] : g)),
-      order: { ...d.order, tabs: { ...d.order.tabs, [folder]: [] } },
+      order: withList(d, folder, { ids: [], columns: "" }).order,
     }));
     setTab(folder);
   };
@@ -516,6 +551,16 @@ export default function PhotoEditor() {
               </button>
             ))}
           </div>
+          {mode === "layout" && (
+            <button
+              onClick={() => update((d) => withList(d, tab, { ids: list, columns: even }))}
+              disabled={even === columns || !!busy}
+              title="Swapping tall and wide photos can leave one column longer. This shifts photos between the columns so they end level."
+              className="rounded px-2.5 py-1.5 whitespace-nowrap text-[#444] hover:bg-[#F0ECE4] disabled:opacity-40"
+            >
+              Even columns
+            </button>
+          )}
           <button onClick={undo} disabled={!history.length || !!busy} className="rounded px-2.5 py-1.5 text-[#444] hover:bg-[#F0ECE4] disabled:opacity-40">
             Undo
           </button>
@@ -662,7 +707,7 @@ export default function PhotoEditor() {
             )}
           </nav>
           <p className="mt-[28px] text-[11px] leading-snug text-[#888]" style={ui}>
-            Drag a photo and the others move aside to show where it will go. Drop it on a place above to move it there. Compact view makes long moves easier. Drag photos in from Finder to add them. Drag the filters to reorder them; double-click one (or ✎) to rename it. A filter shows on the site once it has a photo.
+            Drag a photo onto another to swap them. Drop it on a place above to move it there. Compact view makes long swaps easier. Drag photos in from Finder to add them. Drag the filters to reorder them; double-click one (or ✎) to rename it. A filter shows on the site once it has a photo.
           </p>
         </aside>
 
@@ -670,14 +715,15 @@ export default function PhotoEditor() {
         <EditorGrid
           key={`${tab ?? "all"}:${mode}`}
           items={items}
+          columns={columns}
           mode={mode}
           dragging={dragging}
           onDragging={(ref) => {
             setDragging(ref);
             if (!ref) setOverTab(null);
           }}
-          onMove={move}
-          onFiles={(files, index) => void addFiles(files, list[index] ?? null)}
+          onSwap={swap}
+          onFiles={(files, before) => void addFiles(files, before)}
           disabled={!!(busy || editingItem || newRefs || publishing || error)}
           overlay={overlay}
           empty={
@@ -704,14 +750,7 @@ export default function PhotoEditor() {
             if (alt !== editingItem.alt) setAlt(editingItem.ref, alt);
             if (folder !== editingItem.folder) {
               // Two edits in a row: apply the place change to the doc that has the new alt.
-              setDoc((d) => {
-                if (!d) return d;
-                const item = d.items[editingItem.ref];
-                const tabs = { ...d.order.tabs };
-                tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== item.ref);
-                tabs[folder] = [...(tabs[folder] ?? []), item.ref];
-                return { ...d, items: { ...d.items, [item.ref]: { ...item, folder } }, order: { ...d.order, tabs } };
-              });
+              setDoc((d) => d && inFolder(d, editingItem.ref, folder));
             }
             setEditing(null);
           }}
@@ -726,15 +765,7 @@ export default function PhotoEditor() {
           onChange={(ref, alt, folder) => {
             setDoc((d) => {
               if (!d?.items[ref]) return d;
-              let next: Doc = { ...d, items: { ...d.items, [ref]: { ...d.items[ref], alt } } };
-              const item = next.items[ref];
-              if (folder !== item.folder) {
-                const tabs = { ...next.order.tabs };
-                tabs[item.folder] = (tabs[item.folder] ?? []).filter((r) => r !== ref);
-                tabs[folder] = [...(tabs[folder] ?? []), ref];
-                next = { ...next, items: { ...next.items, [ref]: { ...item, folder } }, order: { ...next.order, tabs } };
-              }
-              return next;
+              return inFolder({ ...d, items: { ...d.items, [ref]: { ...d.items[ref], alt } } }, ref, folder);
             });
           }}
         />

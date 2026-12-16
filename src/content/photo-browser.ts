@@ -2,6 +2,7 @@
 // in photography.ts, the filters in photo-filters.json and the order in photo-order.json. Runs on the server (at build time); the page
 // passes the result to the client.
 import type { StaticImageData } from "next/image";
+import { fitColumns, keepColumns } from "@/app/photography/balance";
 import { photoImages } from "./photo-images";
 import { folderPhotoAlt, getPhoto } from "./photography";
 import { folders, type PlaceFolder } from "./places.generated";
@@ -22,9 +23,14 @@ export type Filter = { name: string; slug: string; count: number };
 /**
  * The saved order: All, and each filter on its own (keyed by folder name), as photo ids. Written
  * by the photo editor. A photo that isn't listed (e.g. dropped into a folder by hand) goes at the
- * end, in folder order; a listed id that no longer exists is skipped.
+ * end, in folder order; a listed id that no longer exists is skipped. `columns` is the column of each
+ * photo in the same lists, as a string of L and R (see balance.ts).
  */
-export type PhotoOrder = { all: string[]; tabs: Partial<Record<string, string[]>> };
+export type PhotoOrder = {
+  all: string[];
+  tabs: Partial<Record<string, string[]>>;
+  columns?: { all: string; tabs: Partial<Record<string, string>> };
+};
 const order: PhotoOrder = photoOrder;
 
 /**
@@ -74,6 +80,8 @@ export function photoBrowserData(): {
   filterGroups: Filter[][];
   /** Each filter's own order (filter slug -> photo ids). */
   tabOrders: Record<string, string[]>;
+  /** The column (L or R) of each photo, in All and in each filter (by slug), in the same order. */
+  columns: { all: string; tabs: Record<string, string> };
 } {
   const byName = new Map<string, PlaceFolder>(folders.map((f) => [f.name, f]));
   const listed = new Set(filterEntries.flat().map((e) => e.folder));
@@ -96,11 +104,18 @@ export function photoBrowserData(): {
     byName.get(folder)!.photos.map((photo) => toBrowserPhoto(slugFor.get(folder)!, photo)),
   );
 
+  const columnsFor = (photos: BrowserPhoto[], ids: readonly string[] = [], saved = "") => {
+    const there = new Set(photos.map((p) => p.id));
+    return fitColumns(photos.map((p) => p.image), keepColumns(ids, saved, (id) => there.has(id)));
+  };
   const tabOrders: Record<string, string[]> = {};
+  const tabColumns: Record<string, string> = {};
   for (const { folder } of groups.flat()) {
     const slug = slugFor.get(folder)!;
     const own = inFilterOrder.filter((p) => p.filter === slug);
-    tabOrders[slug] = arrange(own, order.tabs[folder]).map((p) => p.id);
+    const arranged = arrange(own, order.tabs[folder]);
+    tabOrders[slug] = arranged.map((p) => p.id);
+    tabColumns[slug] = columnsFor(arranged, order.tabs[folder], order.columns?.tabs[folder]);
   }
 
   // A filter with no photos (an empty folder) is hidden.
@@ -112,5 +127,7 @@ export function photoBrowserData(): {
     )
     .filter((group) => group.length > 0);
 
-  return { photos: arrange(inFilterOrder, order.all), filterGroups: filters, tabOrders };
+  const photos = arrange(inFilterOrder, order.all);
+  const columns = { all: columnsFor(photos, order.all, order.columns?.all), tabs: tabColumns };
+  return { photos, filterGroups: filters, tabOrders, columns };
 }

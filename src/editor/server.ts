@@ -6,6 +6,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import { fitColumns, keepColumns } from "@/app/photography/balance";
 
 const ROOT = process.cwd();
 const IMAGES = path.join(ROOT, "public/assets/images");
@@ -37,7 +38,12 @@ export type EditorPhoto = {
   height: number;
 };
 
-export type Order = { all: string[]; tabs: Record<string, string[]> };
+/** The photos in All and in each filter, and the column (L or R) of each one in the same lists. */
+export type Order = {
+  all: string[];
+  tabs: Record<string, string[]>;
+  columns: { all: string; tabs: Record<string, string> };
+};
 
 /**
  * A filter: its folder and the name shown for it. One added in the editor is `isNew` until it's
@@ -177,14 +183,20 @@ export async function readState(): Promise<EditorState> {
     }
   }
 
-  const tabs: Record<string, string[]> = {};
+  const listOf = (own: EditorPhoto[], ids: string[] = [], columns = "") => {
+    const list = arrange(own, ids);
+    const there = new Set(list.map((p) => p.id));
+    return { ids: list.map((p) => p.id), columns: fitColumns(list, keepColumns(ids, columns, (id) => there.has(id))) };
+  };
+  const all = listOf(photos, saved.all, saved.columns?.all);
+  const order: Order = { all: all.ids, tabs: {}, columns: { all: all.columns, tabs: {} } };
   for (const folder of ordered) {
-    tabs[folder] = arrange(
-      photos.filter((p) => p.folder === folder),
-      saved.tabs?.[folder],
-    ).map((p) => p.id);
+    const own = photos.filter((p) => p.folder === folder);
+    const list = listOf(own, saved.tabs?.[folder], saved.columns?.tabs[folder]);
+    order.tabs[folder] = list.ids;
+    order.columns.tabs[folder] = list.columns;
   }
-  return { filters, photos, order: { all: arrange(photos, saved.all).map((p) => p.id), tabs } };
+  return { filters, photos, order };
 }
 
 // ---------- Preview images ----------
@@ -277,11 +289,19 @@ export async function save(submitted: Plan, uploads: { name: string; data: Buffe
     order: {
       all: submitted.order.all,
       tabs: Object.fromEntries(Object.entries(submitted.order.tabs).map(([folder, ids]) => [real(folder), ids])),
+      columns: {
+        all: submitted.order.columns?.all ?? "",
+        tabs: Object.fromEntries(Object.entries(submitted.order.columns?.tabs ?? {}).map(([folder, c]) => [real(folder), c])),
+      },
     },
     filters: submitted.filters.map((g) => g.map((e) => ({ folder: real(e.folder), name: e.name.trim() }))),
   };
   const existing = [...folders];
   for (const folder of created.values()) folders.add(folder);
+
+  if (![plan.order.columns.all, ...Object.values(plan.order.columns.tabs)].every((c) => /^[LR]*$/.test(c))) {
+    throw new EditorError("The columns don't make sense. Reload the editor and try again.");
+  }
 
   const refs = new Set<string>();
   for (const p of plan.photos) {
@@ -389,14 +409,19 @@ export async function save(submitted: Plan, uploads: { name: string; data: Buffe
   }
 
   const ids = (refs: string[]) => refs.flatMap((r) => finalId.get(r) ?? []);
+  const columnsOf = (refs: string[], columns = "") => keepColumns(refs, columns, (r) => finalId.has(r));
   const tabs: Record<string, string[]> = {};
+  const tabColumns: Record<string, string> = {};
   // Keep the file's existing key order (new folders at the end), so reordering the filters
   // doesn't rewrite photo-order.json.
   const savedKeys = Object.keys(readJson<Partial<Order>>(ORDER_FILE).tabs ?? {}).filter((f) => folders.has(f));
   for (const folder of [...savedKeys, ...[...folders].filter((f) => !savedKeys.includes(f))]) {
-    tabs[folder] = ids(plan.order.tabs[folder] ?? []);
+    const list = plan.order.tabs[folder] ?? [];
+    tabs[folder] = ids(list);
+    tabColumns[folder] = columnsOf(list, plan.order.columns.tabs[folder]);
   }
-  writeJson(ORDER_FILE, { all: ids(plan.order.all), tabs });
+  const columns = { all: columnsOf(plan.order.all, plan.order.columns.all), tabs: tabColumns };
+  writeJson(ORDER_FILE, { all: ids(plan.order.all), tabs, columns });
 
   const filters = plan.filters;
   const before = readJson<{ groups: FilterEntry[][] }>(FILTERS_FILE).groups;

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import styles from "./photography.module.css";
-import { balance } from "./balance";
+import { splitColumns } from "./balance";
 import { sidebarFont, sidebarNameFont } from "./sidebar-font";
 import { email } from "@/content/contact";
 import type { BrowserPhoto, Filter } from "@/content/photo-browser";
@@ -16,6 +16,8 @@ type Props = {
   filterGroups: Filter[][];
   /** Each filter's own order (filter slug -> photo ids). */
   tabOrders: Record<string, string[]>;
+  /** The column (L or R) of each photo, in All and in each filter (by slug). */
+  columns: { all: string; tabs: Record<string, string> };
 };
 
 // Matches the column widths in photography.module.css: full width under 768px; beside a 160px
@@ -91,7 +93,7 @@ function ActiveMarker() {
   );
 }
 
-export default function PhotoBrowser({ photos, filterGroups, tabOrders }: Props) {
+export default function PhotoBrowser({ photos, filterGroups, tabOrders, columns: savedColumns }: Props) {
   const filters = useMemo(() => filterGroups.flat(), [filterGroups]);
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -109,10 +111,10 @@ export default function PhotoBrowser({ photos, filterGroups, tabOrders }: Props)
   }, [filters]);
 
   const columns = useMemo(() => {
-    if (!selected) return balance(photos);
+    if (!selected) return splitColumns(photos, savedColumns.all);
     const byId = new Map(photos.map((p) => [p.id, p]));
-    return balance((tabOrders[selected] ?? []).flatMap((id) => byId.get(id) ?? []));
-  }, [photos, selected, tabOrders]);
+    return splitColumns((tabOrders[selected] ?? []).flatMap((id) => byId.get(id) ?? []), savedColumns.tabs[selected] ?? "");
+  }, [photos, selected, tabOrders, savedColumns]);
 
   // After a filter change has rendered (so every photo is already in its final place) and
   // before it's painted: bring the grid's top back into view if it had scrolled away, then
