@@ -67,7 +67,9 @@
     "Portraits/000003480011.jpg",
     "Portraits/000003470013-2.jpg",
     "Portraits/000013470014.jpg",
-    "Portraits/000013470016.jpg"
+    "Portraits/000013470016.jpg",
+    "Portraits/000013470018.jpg",
+    "Portraits/000013470015.jpg"
   ],
   "tabs": {
     "Utah": [
@@ -143,11 +145,24 @@
       "Pottery/000029560020.jpg"
     ],
     "Portraits": [
-      "Portraits/000003470013-2.jpg",
-      "Portraits/000013470016.jpg",
       "Portraits/000013470014.jpg",
+      "Portraits/000013470015.jpg",
+      "Portraits/000013470018.jpg",
+      "Portraits/000013470016.jpg",
       "Portraits/000003470021.jpg",
-      "Portraits/000003480011.jpg"
+      "Portraits/000003480011.jpg",
+      "Portraits/000003470013-2.jpg"
     ]
+  },
+  "columns": {
+    "all": "LRLRLRLRLLRLLRLRRLRLRLLRLRLRRLLLRLRRLRLRLLRRLRRLRLRRLLRLRLRLLRLRLRLRLR",
+    "tabs": {
+      "Utah": "LRLLRLRRRLRLLRRLLLRLLLRLLR",
+      "Iceland": "LRLRLRLRLRLRLRLLRLRRR",
+      "New Mexico": "",
+      "Hawaii": "LRLRLR",
+      "Pottery": "LRLLRLRLLL",
+      "Portraits": "LRRRLRL"
+    }
   }
 }
