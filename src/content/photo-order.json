@@ -62,7 +62,12 @@
     "Pottery/000029560015.jpg",
     "Pottery/000029560016.jpg",
     "Pottery/000029560019.jpg",
-    "Pottery/000029560020.jpg"
+    "Pottery/000029560020.jpg",
+    "Portraits/000003470021.jpg",
+    "Portraits/000003480011.jpg",
+    "Portraits/000003470013-2.jpg",
+    "Portraits/000013470014.jpg",
+    "Portraits/000013470016.jpg"
   ],
   "tabs": {
     "Utah": [
@@ -136,6 +141,13 @@
       "Pottery/000029560016.jpg",
       "Pottery/000029560019.jpg",
       "Pottery/000029560020.jpg"
+    ],
+    "Portraits": [
+      "Portraits/000003470013-2.jpg",
+      "Portraits/000013470016.jpg",
+      "Portraits/000013470014.jpg",
+      "Portraits/000003470021.jpg",
+      "Portraits/000003480011.jpg"
     ]
   }
 }

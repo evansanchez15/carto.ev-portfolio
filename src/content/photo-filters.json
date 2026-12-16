@@ -1,13 +1,13 @@
 {
   "groups": [
     [
-      { "folder": "Utah", "name": "Utah" },
-      { "folder": "Iceland", "name": "Iceland" },
-      { "folder": "New Mexico", "name": "New Mexico" },
-      { "folder": "Hawaii", "name": "Hawaii" }
+      {"folder":"Utah","name":"Adventure"},
+      {"folder":"Iceland","name":"Iceland"},
+      {"folder":"New Mexico","name":"New Mexico"},
+      {"folder":"Hawaii","name":"Hawaii"},
+      {"folder":"Pottery","name":"Pottery"},
+      {"folder":"Portraits","name":"Portraits"}
     ],
-    [
-      { "folder": "Pottery", "name": "Pottery" }
-    ]
+    []
   ]
 }

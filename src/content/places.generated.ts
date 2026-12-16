@@ -12,35 +12,41 @@ import img6 from "../../public/assets/images/optimized/places/iceland/0000177000
 import img7 from "../../public/assets/images/optimized/places/iceland/000017700032.jpg";
 import img8 from "../../public/assets/images/optimized/places/iceland/000017730006.jpg";
 import img9 from "../../public/assets/images/optimized/places/iceland/000017730034-2.jpg";
-import img10 from "../../public/assets/images/optimized/places/pottery/000029550036.jpg";
-import img11 from "../../public/assets/images/optimized/places/pottery/000029560006.jpg";
-import img12 from "../../public/assets/images/optimized/places/pottery/000029560007.jpg";
-import img13 from "../../public/assets/images/optimized/places/pottery/000029560008.jpg";
-import img14 from "../../public/assets/images/optimized/places/pottery/000029560015.jpg";
-import img15 from "../../public/assets/images/optimized/places/pottery/000029560016.jpg";
-import img16 from "../../public/assets/images/optimized/places/pottery/000029560019.jpg";
-import img17 from "../../public/assets/images/optimized/places/pottery/000029560020.jpg";
-import img18 from "../../public/assets/images/optimized/places/utah/000005640021.jpg";
-import img19 from "../../public/assets/images/optimized/places/utah/000057110021.jpg";
-import img20 from "../../public/assets/images/optimized/places/utah/000057110027.jpg";
-import img21 from "../../public/assets/images/optimized/places/utah/000057110029.jpg";
-import img22 from "../../public/assets/images/optimized/places/utah/000057110030.jpg";
-import img23 from "../../public/assets/images/optimized/places/utah/000057110031.jpg";
-import img24 from "../../public/assets/images/optimized/places/utah/000057110032.jpg";
-import img25 from "../../public/assets/images/optimized/places/utah/000057110035-2.jpg";
-import img26 from "../../public/assets/images/optimized/places/utah/000076620027.jpg";
-import img27 from "../../public/assets/images/optimized/places/utah/000076620031.jpg";
-import img28 from "../../public/assets/images/optimized/places/utah/000076620033.jpg";
-import img29 from "../../public/assets/images/optimized/places/utah/000094060008.jpg";
-import img30 from "../../public/assets/images/optimized/places/utah/000094060024.jpg";
-import img31 from "../../public/assets/images/optimized/places/utah/000094060025.jpg";
-import img32 from "../../public/assets/images/optimized/places/utah/000094060034.jpg";
+import img10 from "../../public/assets/images/optimized/places/portraits/000003470013-2.jpg";
+import img11 from "../../public/assets/images/optimized/places/portraits/000003470021.jpg";
+import img12 from "../../public/assets/images/optimized/places/portraits/000003480011.jpg";
+import img13 from "../../public/assets/images/optimized/places/portraits/000013470014.jpg";
+import img14 from "../../public/assets/images/optimized/places/portraits/000013470016.jpg";
+import img15 from "../../public/assets/images/optimized/places/pottery/000029550036.jpg";
+import img16 from "../../public/assets/images/optimized/places/pottery/000029560006.jpg";
+import img17 from "../../public/assets/images/optimized/places/pottery/000029560007.jpg";
+import img18 from "../../public/assets/images/optimized/places/pottery/000029560008.jpg";
+import img19 from "../../public/assets/images/optimized/places/pottery/000029560015.jpg";
+import img20 from "../../public/assets/images/optimized/places/pottery/000029560016.jpg";
+import img21 from "../../public/assets/images/optimized/places/pottery/000029560019.jpg";
+import img22 from "../../public/assets/images/optimized/places/pottery/000029560020.jpg";
+import img23 from "../../public/assets/images/optimized/places/utah/000005640021.jpg";
+import img24 from "../../public/assets/images/optimized/places/utah/000057110021.jpg";
+import img25 from "../../public/assets/images/optimized/places/utah/000057110027.jpg";
+import img26 from "../../public/assets/images/optimized/places/utah/000057110029.jpg";
+import img27 from "../../public/assets/images/optimized/places/utah/000057110030.jpg";
+import img28 from "../../public/assets/images/optimized/places/utah/000057110031.jpg";
+import img29 from "../../public/assets/images/optimized/places/utah/000057110032.jpg";
+import img30 from "../../public/assets/images/optimized/places/utah/000057110035-2.jpg";
+import img31 from "../../public/assets/images/optimized/places/utah/000076620027.jpg";
+import img32 from "../../public/assets/images/optimized/places/utah/000076620031.jpg";
+import img33 from "../../public/assets/images/optimized/places/utah/000076620033.jpg";
+import img34 from "../../public/assets/images/optimized/places/utah/000094060008.jpg";
+import img35 from "../../public/assets/images/optimized/places/utah/000094060024.jpg";
+import img36 from "../../public/assets/images/optimized/places/utah/000094060025.jpg";
+import img37 from "../../public/assets/images/optimized/places/utah/000094060034.jpg";
 
 /** A folder in public/assets/images/portfolio/ (other than cartography/ and photography/). */
 export type FolderName =
   | "Hawaii"
   | "Iceland"
   | "New Mexico"
+  | "Portraits"
   | "Pottery"
   | "Utah";
 
@@ -56,6 +62,11 @@ export type NewPhotoKey =
   | "Iceland/000017700032.jpg"
   | "Iceland/000017730006.jpg"
   | "Iceland/000017730034-2.jpg"
+  | "Portraits/000003470013-2.jpg"
+  | "Portraits/000003470021.jpg"
+  | "Portraits/000003480011.jpg"
+  | "Portraits/000013470014.jpg"
+  | "Portraits/000013470016.jpg"
   | "Pottery/000029550036.jpg"
   | "Pottery/000029560006.jpg"
   | "Pottery/000029560007.jpg"
@@ -134,17 +145,28 @@ export const folders: PlaceFolder[] = [
     ],
   },
   {
+    name: "Portraits",
+    slug: "portraits",
+    photos: [
+      { key: "Portraits/000003470013-2.jpg", image: img10 },
+      { key: "Portraits/000003470021.jpg", image: img11 },
+      { key: "Portraits/000003480011.jpg", image: img12 },
+      { key: "Portraits/000013470014.jpg", image: img13 },
+      { key: "Portraits/000013470016.jpg", image: img14 },
+    ],
+  },
+  {
     name: "Pottery",
     slug: "pottery",
     photos: [
-      { key: "Pottery/000029550036.jpg", image: img10 },
-      { key: "Pottery/000029560006.jpg", image: img11 },
-      { key: "Pottery/000029560007.jpg", image: img12 },
-      { key: "Pottery/000029560008.jpg", image: img13 },
-      { key: "Pottery/000029560015.jpg", image: img14 },
-      { key: "Pottery/000029560016.jpg", image: img15 },
-      { key: "Pottery/000029560019.jpg", image: img16 },
-      { key: "Pottery/000029560020.jpg", image: img17 },
+      { key: "Pottery/000029550036.jpg", image: img15 },
+      { key: "Pottery/000029560006.jpg", image: img16 },
+      { key: "Pottery/000029560007.jpg", image: img17 },
+      { key: "Pottery/000029560008.jpg", image: img18 },
+      { key: "Pottery/000029560015.jpg", image: img19 },
+      { key: "Pottery/000029560016.jpg", image: img20 },
+      { key: "Pottery/000029560019.jpg", image: img21 },
+      { key: "Pottery/000029560020.jpg", image: img22 },
       { key: "Pottery/photo13.jpg", existing: "photo13.jpg" },
       { key: "Pottery/photo14.jpg", existing: "photo14.jpg" },
     ],
@@ -153,29 +175,29 @@ export const folders: PlaceFolder[] = [
     name: "Utah",
     slug: "utah",
     photos: [
-      { key: "Utah/000005640021.jpg", image: img18 },
-      { key: "Utah/000057110021.jpg", image: img19 },
-      { key: "Utah/000057110027.jpg", image: img20 },
-      { key: "Utah/000057110029.jpg", image: img21 },
-      { key: "Utah/000057110030.jpg", image: img22 },
-      { key: "Utah/000057110031.jpg", image: img23 },
-      { key: "Utah/000057110032.jpg", image: img24 },
-      { key: "Utah/000057110035-2.jpg", image: img25 },
+      { key: "Utah/000005640021.jpg", image: img23 },
+      { key: "Utah/000057110021.jpg", image: img24 },
+      { key: "Utah/000057110027.jpg", image: img25 },
+      { key: "Utah/000057110029.jpg", image: img26 },
+      { key: "Utah/000057110030.jpg", image: img27 },
+      { key: "Utah/000057110031.jpg", image: img28 },
+      { key: "Utah/000057110032.jpg", image: img29 },
+      { key: "Utah/000057110035-2.jpg", image: img30 },
       { key: "Utah/000076620025.jpg", existing: "photo22.jpg" },
-      { key: "Utah/000076620027.jpg", image: img26 },
+      { key: "Utah/000076620027.jpg", image: img31 },
       { key: "Utah/000076620030.jpg", existing: "photo23.jpg" },
-      { key: "Utah/000076620031.jpg", image: img27 },
+      { key: "Utah/000076620031.jpg", image: img32 },
       { key: "Utah/000076620032.jpg", existing: "photo24.jpg" },
-      { key: "Utah/000076620033.jpg", image: img28 },
+      { key: "Utah/000076620033.jpg", image: img33 },
       { key: "Utah/000094060006.jpg", existing: "photo26.jpg" },
-      { key: "Utah/000094060008.jpg", image: img29 },
+      { key: "Utah/000094060008.jpg", image: img34 },
       { key: "Utah/000094060014.jpg", existing: "photo27.jpg" },
       { key: "Utah/000094060015.jpg", existing: "photo28.jpg" },
       { key: "Utah/000094060016-2.jpg", existing: "photo29.jpg" },
-      { key: "Utah/000094060024.jpg", image: img30 },
-      { key: "Utah/000094060025.jpg", image: img31 },
+      { key: "Utah/000094060024.jpg", image: img35 },
+      { key: "Utah/000094060025.jpg", image: img36 },
       { key: "Utah/000094060030.jpg", existing: "photo30.jpg" },
-      { key: "Utah/000094060034.jpg", image: img32 },
+      { key: "Utah/000094060034.jpg", image: img37 },
       { key: "Utah/photo10.jpg", existing: "photo10.jpg" },
       { key: "Utah/photo21.jpg", existing: "photo21.jpg" },
       { key: "Utah/photo25.jpg", existing: "photo25.jpg" },
