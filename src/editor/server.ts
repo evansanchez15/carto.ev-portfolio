@@ -39,8 +39,11 @@ export type EditorPhoto = {
 
 export type Order = { all: string[]; tabs: Record<string, string[]> };
 
-/** A filter: its folder and the name shown for it. */
-export type FilterEntry = { folder: string; name: string };
+/**
+ * A filter: its folder and the name shown for it. One added in the editor is `isNew` until it's
+ * saved: its `folder` is then only a stand-in id, and saving creates the real folder.
+ */
+export type FilterEntry = { folder: string; name: string; isNew?: true };
 
 export type EditorState = {
   /** The filters as the site groups them (places, then the rest), every folder exactly once. */
@@ -85,6 +88,23 @@ function placeFolders() {
     .readdirSync(PORTFOLIO)
     .filter((name) => !NOT_PLACES.has(name) && fs.statSync(path.join(PORTFOLIO, name)).isDirectory())
     .sort(byName);
+}
+
+/**
+ * The folder for a new filter, named after it: plain letters, numbers, spaces and hyphens only, and
+ * not one whose name or optimized/places/ slug is taken (a renamed filter keeps its old folder).
+ */
+function newFolderName(name: string, taken: Iterable<string>) {
+  const slugs = new Set([...taken, ...NOT_PLACES].map(slugOf));
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9 -]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[ -]+|[ -]+$/g, "");
+  let folder = base;
+  for (let n = 2; slugs.has(slugOf(folder)) || fs.existsSync(path.join(PORTFOLIO, folder)); n++) folder = `${base}-${n}`;
+  return folder;
 }
 
 const folderFiles = (folder: string) =>
@@ -224,15 +244,16 @@ function run(cmd: string, args: string[], env: Record<string, string> = {}) {
   });
 }
 
-export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]): Promise<{ state: EditorState; log: string[] }> {
+export async function save(submitted: Plan, uploads: { name: string; data: Buffer }[]): Promise<{ state: EditorState; log: string[] }> {
   const state = await readState();
   const current = new Map(state.photos.map((p) => [p.id, p]));
   const folders = new Set(state.filters.flat().map((e) => e.folder));
   const log: string[] = [];
 
   // Check everything before touching a file.
-  const entries = (plan.filters ?? []).flat();
-  if (entries.length !== folders.size || entries.some((e) => !folders.has(e.folder)) || new Set(entries.map((e) => e.folder)).size !== entries.length) {
+  const entries = (submitted.filters ?? []).flat();
+  const kept = entries.filter((e) => !e.isNew);
+  if (kept.length !== folders.size || kept.some((e) => !folders.has(e.folder)) || new Set(entries.map((e) => e.folder)).size !== entries.length) {
     throw new EditorError("The filter list doesn't match the place folders. Reload the editor and try again.");
   }
   const seenUrl = new Map<string, string>();
@@ -242,9 +263,26 @@ export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]
     if (name.length > 30) throw new EditorError(`"${name}" is too long for a filter name (30 characters at most)`);
     const url = urlName(name);
     if (!url) throw new EditorError(`"${name}" needs at least one letter or number`);
+    if (url === "all") throw new EditorError(`"${name}" is already the link that shows every photo`);
     if (seenUrl.has(url)) throw new EditorError(`"${name}" and "${seenUrl.get(url)}" are too alike to tell apart in a link`);
     seenUrl.set(url, name);
   }
+
+  // Give each new filter its real folder name, and use that in place of its stand-in id throughout.
+  const created = new Map<string, string>();
+  for (const e of entries) if (e.isNew) created.set(e.folder, newFolderName(e.name, [...folders, ...created.values()]));
+  const real = (folder: string) => created.get(folder) ?? folder;
+  const plan: Plan = {
+    photos: submitted.photos.map((p) => ({ ...p, folder: real(p.folder) })),
+    order: {
+      all: submitted.order.all,
+      tabs: Object.fromEntries(Object.entries(submitted.order.tabs).map(([folder, ids]) => [real(folder), ids])),
+    },
+    filters: submitted.filters.map((g) => g.map((e) => ({ folder: real(e.folder), name: e.name.trim() }))),
+  };
+  const existing = [...folders];
+  for (const folder of created.values()) folders.add(folder);
+
   const refs = new Set<string>();
   for (const p of plan.photos) {
     if (refs.has(p.ref)) throw new EditorError(`${p.ref} is in the plan twice`);
@@ -256,7 +294,7 @@ export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]
 
   // Read the uploads: keep JPEGs byte for byte, convert anything else sharp can read to JPEG.
   const known = new Map<string, string>();
-  for (const folder of folders) {
+  for (const folder of existing) {
     for (const file of folderFiles(folder)) known.set(sha(fs.readFileSync(path.join(PORTFOLIO, folder, file))), `${folder}/${file}`);
   }
   const prepared = new Map<number, Buffer>();
@@ -280,6 +318,13 @@ export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]
   const alts = readJson<Record<string, string>>(ALT_FILE);
   const frameAltEdits = new Map<string, string>();
   const finalId = new Map<string, string>();
+
+  // New filters: a folder each, with a .gitkeep so git carries it while it has no photos.
+  for (const folder of created.values()) {
+    fs.mkdirSync(path.join(PORTFOLIO, folder));
+    fs.writeFileSync(path.join(PORTFOLIO, folder, ".gitkeep"), "");
+    log.push(`Added the filter ${folder}`);
+  }
 
   // Removed: the original goes to REMOVED_DIR.
   for (const photo of state.photos) {
@@ -353,13 +398,13 @@ export async function save(plan: Plan, uploads: { name: string; data: Buffer }[]
   }
   writeJson(ORDER_FILE, { all: ids(plan.order.all), tabs });
 
-  const filters = plan.filters.map((g) => g.map((e) => ({ folder: e.folder, name: e.name.trim() })));
+  const filters = plan.filters;
   const before = readJson<{ groups: FilterEntry[][] }>(FILTERS_FILE).groups;
   if (JSON.stringify(before) !== JSON.stringify(filters)) {
     // Keep the file's one-filter-per-line layout.
     const lines = filters.map((g) => `    [${g.length ? `\n${g.map((e) => `      ${JSON.stringify(e)}`).join(",\n")}\n    ` : ""}]`);
     fs.writeFileSync(FILTERS_FILE, `{\n  "groups": [\n${lines.join(",\n")}\n  ]\n}\n`);
-    log.push("Filters renamed or reordered");
+    log.push("Filters added, renamed or reordered");
   }
 
   // Compress new photos and regenerate places.generated.ts.
@@ -436,6 +481,7 @@ function commitMessage(nameStatus: string, orderChanged: boolean, altChanged: bo
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
   for (const line of nameStatus.split("\n").filter(Boolean)) {
     const [status, a, b] = line.split("\t");
+    if (!isJpeg(b ?? a)) continue; // a new filter's .gitkeep
     const folder = (p: string) => p.split("/")[4];
     if (status === "A") bump(added, folder(a));
     else if (status === "D") bump(removed, folder(a));
